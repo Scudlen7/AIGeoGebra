@@ -4,9 +4,9 @@ import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
 
 const categories = [
-  { href: '/settings/models', label: '模型偏好', description: '管理供应商并选择默认模型' },
-  { href: '/settings/security', label: '账户安全', description: '管理昵称、邮箱和密码' },
-  { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号' },
+  { href: '/settings/models', label: '模型偏好', description: '管理供应商并选择默认模型', icon: 'cube' },
+  { href: '/settings/security', label: '账户安全', description: '管理昵称、邮箱和密码', icon: 'gear-six' },
+  { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号', icon: 'list' },
 ]
 
 const legacySections: Record<string, string> = {
@@ -42,6 +42,7 @@ export function Settings(props: ParentProps) {
           <nav class="settings-nav" aria-label="设置分类">
             <For each={categories}>{(category) => (
               <A href={category.href} end activeClass="active" aria-label={category.label}>
+                <Icon name={category.icon} />
                 <span>{category.label}<small>{category.description}</small></span>
                 <Icon name="arrow-right" />
               </A>

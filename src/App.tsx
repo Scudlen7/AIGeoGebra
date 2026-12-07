@@ -109,7 +109,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const renderDraft = throttle((text: string) => setDraft(text), 80)
   const resizeThrottled = throttle((width: number, height: number) => resizeBoard(width, height), 120)
 
-  createResizeObserver(frame, ({ width, height }) => resizeThrottled(width, height))
+  createResizeObserver(frame, (_, board) => resizeThrottled(board.clientWidth, board.clientHeight))
   createAutofocus(() => (boardReady() ? inputEl : undefined))
   createShortcut(['Escape'], () => {
     controller?.abort()
@@ -624,164 +624,161 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     }
   }
 
+  const emptyConversation = () => workspaceReady() && messagesFor(activeMode()).length === 0 && !running() && !draft()
+  const showExamples = () => emptyConversation() && !activeSession().id && !activeSession().input.trim()
+
   return (
-    <div class="shell" data-mode={activeMode()}>
+    <div class="shell workbench" data-mode={activeMode()}>
       <AccountBar workbenchMode={activeMode()} sessionId={activeSession().id}>
-      <div class="workspace-head">
-        <div class="workspace-identity">
-          <Show when={loggedIn()} fallback={<h1>{current().title}</h1>}>
-            <h1 class="session-name" title={shownName()}><span class="visually-hidden">当前会话 </span>{shownName()}</h1>
-          </Show>
-          <Show when={syncNote().text}>
-            <p class="sync-note" title={syncNote().text} classList={{ ok: syncNote().ok, bad: !syncNote().ok }}>{syncNote().text}</p>
-          </Show>
-          <Show when={loggedIn() && pendingModes()[activeMode()] && retryModes()[activeMode()]}>
-            <button class="btn ghost" type="button" disabled={running() || syncing()} onClick={() => { captureWorkspace(); void syncCloud() }}>
-              {syncing() ? '同步中…' : '重试同步'}
-            </button>
-          </Show>
-        </div>
-        <nav class="modes" aria-label={props.onModeChange ? '会话模块' : '计算器模式'}>
-          <For each={modeList}>
-            {(item) => (
-              <button
-                type="button"
-                classList={{ active: activeMode() === item.id }}
-                aria-pressed={activeMode() === item.id}
-                disabled={running()}
-                title={props.onModeChange && activeMode() !== item.id ? `查看${item.label}会话` : item.label}
-                onClick={() => void switchMode(item.id)}
-              >
-                {item.label}
+        <div class="workspace-head">
+          <div class="workspace-identity">
+            <Show when={loggedIn()} fallback={<h1>{current().title}</h1>}>
+              <h1 class="session-name" title={shownName()}><span class="visually-hidden">当前会话 </span>{shownName()}</h1>
+            </Show>
+            <Show when={syncNote().text}>
+              <p class="sync-note" title={syncNote().text} classList={{ ok: syncNote().ok, bad: !syncNote().ok }}>{syncNote().text}</p>
+            </Show>
+            <Show when={loggedIn() && pendingModes()[activeMode()] && retryModes()[activeMode()]}>
+              <button class="btn ghost" type="button" disabled={running() || syncing()} onClick={() => { captureWorkspace(); void syncCloud() }}>
+                {syncing() ? '同步中…' : '重试同步'}
               </button>
-            )}
-          </For>
-        </nav>
-      </div>
-      </AccountBar>
-
-      <div class="mobile-work-tabs" aria-label="工作区视图">
-        <button class="btn ghost" classList={{ active: mobileView() === 'chat' }} aria-pressed={mobileView() === 'chat'} onClick={() => setMobileView('chat')}><Icon name="chat-circle-text" />对话</button>
-        <button class="btn ghost" classList={{ active: mobileView() === 'board' }} aria-pressed={mobileView() === 'board'} onClick={() => setMobileView('board')}><Icon name="squares-four" />画板</button>
-      </div>
-      <main id="main-content" class="workspace" data-mobile={mobileView()}>
-        <section class="conversation">
-          <div class="conversation-heading"><Icon name="chat-circle-text" />与数学助手对话</div>
-          <div class="rule" />
-          <Show when={workspaceReady() && !activeSession().id && !activeSession().messages.length && !activeSession().input.trim()}>
-            <details class="example-picker">
-              <summary>试试示例问题</summary>
-              <div class="examples">
-                <For each={current().examples.slice(1)}>
-                  {(example) => <button type="button" onClick={() => fillExample(example)}>{example}</button>}
-                </For>
-              </div>
-            </details>
-          </Show>
-
-          <div class="transcript">
-            <Show when={activeMode()} keyed>
-              {(id) => (
-                <>
-                  <Show when={workspaceReady() && messagesFor(id).length === 0 && !draft()}>
-                    <div class="welcome">
-                      <Icon name="function" />
-                      <h2>今天，想探索什么？</h2>
-                      <Show when={!activeSession().id} fallback={<p class="lede">在下方输入问题，继续使用当前会话。</p>}>
-                        <p class="lede">{modeDefinition(id).empty}</p>
-                        <Show when={!activeSession().input.trim()}>
-                          <div class="examples"><button type="button" onClick={() => fillExample(modeDefinition(id).examples[0])}>{modeDefinition(id).examples[0]}<Icon name="arrow-right" /></button></div>
-                        </Show>
-                      </Show>
-                    </div>
-                  </Show>
-                  <For each={messagesFor(id)}>
-                    {(message) => (
-                      <article class={message.role}>
-                        <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
-                          <div class="assistant-label"><Icon name="function" />数学助手</div><div class="md" innerHTML={renderMarkdown(assistantText(message.content))} />
-                        </Show>
-                      </article>
-                    )}
-                  </For>
-                </>
-              )}
-            </Show>
-            <Show when={draft()}>
-              <article class="assistant">
-                <div class="md" innerHTML={renderMarkdown(draft())} />
-              </article>
-            </Show>
-            <Show when={error()}>
-              <p class="banner">{error()}</p>
-            </Show>
-            <Show when={!loadingModels() && !savingModel() && !requestModel()}>
-              <p class="banner">
-                {loggedIn()
-                  ? (models().length ? '请先从上方选择一个模型。' : <>请在 <a class="back-link" href="/settings/models">模型偏好</a> 中添加供应商并选择模型。</>)
-                  : <>你可以直接使用画板，也可以<a class="back-link" href="/login">登录</a>后配置自己的数学助手。</>}
-              </p>
             </Show>
           </div>
+          <nav class="modes" aria-label={props.onModeChange ? '会话模块' : '计算器模式'}>
+            <For each={modeList}>
+              {(item) => (
+                <button
+                  type="button"
+                  classList={{ active: activeMode() === item.id }}
+                  aria-pressed={activeMode() === item.id}
+                  disabled={running()}
+                  title={props.onModeChange && activeMode() !== item.id ? `查看${item.label}会话` : item.label}
+                  onClick={() => void switchMode(item.id)}
+                >
+                  {item.label}
+                </button>
+              )}
+            </For>
+          </nav>
+        </div>
+      </AccountBar>
 
-          <form class="composer"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void submit()
-            }}
-          >
-            <label class="visually-hidden" for="math-prompt">描述你的问题</label>
-            <Show when={workspaceReady() && activeMode() === 'scientific'}>
-              <p class="meta">当前单位为{unit() === 'radian' ? '弧度' : '角度'}</p>
-            </Show>
-            <Show when={current().ready && !boardReady()}>
-              <p id="composer-board-status" class="meta" role={boardError() ? 'alert' : 'status'}>
-                {boardError() || '正在准备画板，就绪后即可发送。'}
-              </p>
-              <Show when={boardError()}>
-                <button class="btn ghost" type="button" onClick={retryBoard}>重新加载画板</button>
-              </Show>
-            </Show>
-            <textarea
-              id="math-prompt"
-              ref={inputEl}
-              rows={2}
-              value={activeSession().input}
-              placeholder={current().placeholder}
-              aria-describedby={current().ready && !boardReady() ? 'composer-board-status' : undefined}
-              disabled={running() || !workspaceReady()}
-              onInput={(event) => setInput(event.currentTarget.value)}
-              onKeyDown={onKeyDown}
-            />
-            <div class="composer-actions">
-              <div class="model-slot">
-                <Show when={loggedIn() && models().length > 0} fallback={
-                  <p class="meta" title={requestModel()?.label}>{loadingModels() ? '正在读取模型…' : requestModel()?.label ?? '模型未配置'}</p>
-                }>
-                  <ModelPicker models={models()} selected={requestModel()} disabled={running() || savingModel()}
-                    saving={savingModel()} onSelect={(id) => void chooseModel(id)} />
-                </Show>
+      <nav class="mobile-work-tabs" aria-label="工作区视图">
+        <button type="button" class="btn ghost" classList={{ active: mobileView() === 'chat' }} aria-pressed={mobileView() === 'chat'} onClick={() => setMobileView('chat')}><Icon name="chat-circle-text" />对话</button>
+        <button type="button" class="btn ghost" classList={{ active: mobileView() === 'board' }} aria-pressed={mobileView() === 'board'} onClick={() => setMobileView('board')}><Icon name="squares-four" />画板</button>
+      </nav>
+      <main id="main-content" class="workspace" data-mobile={mobileView()} tabIndex={-1}>
+        <section class="conversation" aria-labelledby="conversation-title">
+          <h2 id="conversation-title" class="conversation-heading"><Icon name="chat-circle-text" />与数学助手对话</h2>
+          <div class="conversation-content" classList={{ 'is-empty': emptyConversation() }}>
+            <Show when={emptyConversation()}>
+              <div class="welcome">
+                <h3>今天，想探索什么？</h3>
+                <p class="lede">{activeSession().id ? '在下方输入问题，继续使用当前会话。' : current().empty}</p>
               </div>
-              <Show when={running()} fallback={
-              <button
-                type="submit" class="composer-send" aria-label={current().submitLabel} title="Enter 发送，Shift + Enter 换行"
-                disabled={running() || !boardReady() || !canUseModel() || !current().ready || !activeSession().input.trim()}
-              >
-                <Icon name="arrow-right" />
-              </button>
-              }>
-                <button type="button" class="ghost composer-stop" onClick={() => { controller?.abort(); renderDraft.clear(); setDraft(''); setRunning(false) }}>停止</button>
+            </Show>
+
+            <div class="transcript">
+              <Show when={activeMode()} keyed>
+                {(id) => (
+                    <For each={messagesFor(id)}>
+                      {(message) => (
+                        <article class={message.role}>
+                          <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
+                            <div class="assistant-label"><Icon name="function" />数学助手</div><div class="md" innerHTML={renderMarkdown(assistantText(message.content))} />
+                          </Show>
+                        </article>
+                      )}
+                    </For>
+                )}
+              </Show>
+              <Show when={draft()}>
+                <article class="assistant" aria-label="数学助手">
+                  <div class="md" innerHTML={renderMarkdown(draft())} />
+                </article>
+              </Show>
+              <Show when={error()}>
+                <p class="banner" role="alert">{error()}</p>
+              </Show>
+              <Show when={!loadingModels() && !savingModel() && !requestModel()}>
+                <p class="model-hint">
+                  {loggedIn()
+                    ? (models().length ? '请先选择一个模型。' : <>请在 <a href="/settings/models">模型偏好</a> 中添加供应商并选择模型。</>)
+                    : <>你可以直接使用画板，也可以<a href="/login">登录</a>后配置自己的数学助手。</>}
+                </p>
               </Show>
             </div>
-          </form>
+
+            <form class="composer"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submit()
+              }}
+            >
+              <label class="visually-hidden" for="math-prompt">描述你的问题</label>
+              <Show when={workspaceReady() && activeMode() === 'scientific'}>
+                <p class="meta">当前单位为{unit() === 'radian' ? '弧度' : '角度'}</p>
+              </Show>
+              <Show when={current().ready && !boardReady()}>
+                <p id="composer-board-status" class="meta" role={boardError() ? 'alert' : 'status'}>
+                  {boardError() || '正在准备画板，就绪后即可发送。'}
+                </p>
+                <Show when={boardError()}>
+                  <button class="btn ghost" type="button" onClick={retryBoard}>重新加载画板</button>
+                </Show>
+              </Show>
+              <textarea
+                id="math-prompt"
+                ref={inputEl}
+                rows={2}
+                value={activeSession().input}
+                placeholder={current().placeholder}
+                aria-describedby={current().ready && !boardReady() ? 'composer-board-status' : undefined}
+                disabled={running() || !workspaceReady()}
+                onInput={(event) => setInput(event.currentTarget.value)}
+                onKeyDown={onKeyDown}
+              />
+              <div class="composer-actions">
+                <div class="model-slot">
+                  <Show when={loggedIn() && models().length > 0} fallback={
+                    <p class="meta" title={requestModel()?.label}>{loadingModels() ? '正在读取模型…' : requestModel()?.label ?? '模型未配置'}</p>
+                  }>
+                    <ModelPicker models={models()} selected={requestModel()} disabled={running() || savingModel()}
+                      saving={savingModel()} onSelect={(id) => void chooseModel(id)} />
+                  </Show>
+                </div>
+                <Show when={running()} fallback={
+                <button
+                  type="submit" class="btn composer-send" aria-label={current().submitLabel} title="Enter 发送，Shift + Enter 换行"
+                  disabled={running() || !boardReady() || !canUseModel() || !current().ready || !activeSession().input.trim()}
+                >
+                  <Icon name="arrow-right" />
+                </button>
+                }>
+                  <button type="button" class="btn composer-stop" onClick={() => { controller?.abort(); renderDraft.clear(); setDraft(''); setRunning(false) }}>停止</button>
+                </Show>
+              </div>
+            </form>
+            <Show when={showExamples()}>
+              <div class="example-picker">
+                <h3>试试示例问题</h3>
+                <div class="examples">
+                  <For each={current().examples}>
+                    {(example) => <button type="button" onClick={() => fillExample(example)}><Icon name={current().icon} /><span>{example}</span></button>}
+                  </For>
+                </div>
+              </div>
+            </Show>
+          </div>
         </section>
 
-        <section class="stage">
+        <section class="stage" aria-labelledby="board-title">
           <div class="stage-tools">
-            <span class="stage-label">{current().label}画板</span>
+            <h2 id="board-title" class="stage-label"><Icon name={current().icon} />{current().label}画板</h2>
             <Show when={activeMode() === 'geometry'}>
               <button
                 type="button"
+                class="btn ghost"
                 classList={{ active: showAxes() }}
                 aria-pressed={showAxes()}
                 disabled={!boardReady()}
@@ -797,6 +794,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             <Show when={activeMode() === 'scientific'}>
               <button
                 type="button"
+                class="btn ghost"
                 classList={{ active: unit() === 'radian' }}
                 aria-pressed={unit() === 'radian'}
                 disabled={running() || !workspaceReady()}
@@ -810,12 +808,11 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 {unit() === 'radian' ? '弧度' : '角度'}
               </button>
             </Show>
-            <button type="button" classList={{ active: showCommands() }} aria-pressed={showCommands()} onClick={() => setShowCommands((value) => !value)}>
+            <button type="button" class="btn ghost" classList={{ active: showCommands() }} aria-pressed={showCommands()} onClick={() => setShowCommands((value) => !value)}>
               {showCommands() ? `隐藏${current().logLabel}` : `显示${current().logLabel}`}
             </button>
-            <button type="button" class="board-clear" onClick={() => requestClear()} disabled={running() || !boardReady()}>清空</button>
+            <button type="button" class="btn ghost board-clear" onClick={() => requestClear()} disabled={running() || !boardReady()}>清空</button>
           </div>
-          <div class="rule" />
           <div class="board-frame" ref={setFrame}>
             <div class="board-host" ref={host} />
             <Show when={current().ready && !boardReady()}>
@@ -836,49 +833,49 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
           </div>
 
           <Show when={showCommands()}>
-          <div class="log">
-            <div class="log-head">
-              <h2>{current().logLabel}</h2>
-              <Show when={attempts() > 1 && !hasFailure(report())}>
-                <span>已自动修改并重新执行</span>
-              </Show>
-              <Show when={report()}>
-                {(currentReport) => <span>{currentReport().objects.length} 个对象</span>}
+            <div class="log">
+              <div class="log-head">
+                <h2>{current().logLabel}</h2>
+                <Show when={attempts() > 1 && !hasFailure(report())}>
+                  <span>已自动修改并重新执行</span>
+                </Show>
+                <Show when={report()}>
+                  {(currentReport) => <span>{currentReport().objects.length} 个对象</span>}
+                </Show>
+              </div>
+              <Show when={report()} fallback={<p class="empty">{current().logLabel}执行后会显示在这里。</p>}>
+                {(currentReport) => (
+                  <ol>
+                    <For each={currentReport().results}>
+                      {(item) => (
+                        <li class={item.status}>
+                          <div>
+                            <code>{item.command}</code>
+                            <span class="row-end">
+                              <span>{statusLabel[item.status]}</span>
+                              <button
+                                type="button"
+                                class="btn ghost copy"
+                                classList={{ copied: copied() === item.command }}
+                                onClick={() => void copyCommand(item.command)}
+                              >
+                                {copied() === item.command ? '已复制' : '复制'}
+                              </button>
+                            </span>
+                          </div>
+                          <Show when={item.value}>
+                            <p class="value">{item.value}</p>
+                          </Show>
+                          <Show when={item.error}>
+                            <p>{item.error}</p>
+                          </Show>
+                        </li>
+                      )}
+                    </For>
+                  </ol>
+                )}
               </Show>
             </div>
-            <Show when={report()} fallback={<p class="empty">{current().logLabel}执行后会显示在这里。</p>}>
-              {(currentReport) => (
-                <ol>
-                  <For each={currentReport().results}>
-                    {(item) => (
-                      <li class={item.status}>
-                        <div>
-                          <code>{item.command}</code>
-                          <span class="row-end">
-                            <span>{statusLabel[item.status]}</span>
-                            <button
-                              type="button"
-                              class="copy"
-                              classList={{ copied: copied() === item.command }}
-                              onClick={() => void copyCommand(item.command)}
-                            >
-                              {copied() === item.command ? '已复制' : '复制'}
-                            </button>
-                          </span>
-                        </div>
-                        <Show when={item.value}>
-                          <p class="value">{item.value}</p>
-                        </Show>
-                        <Show when={item.error}>
-                          <p>{item.error}</p>
-                        </Show>
-                      </li>
-                    )}
-                  </For>
-                </ol>
-              )}
-            </Show>
-          </div>
           </Show>
         </section>
       </main>

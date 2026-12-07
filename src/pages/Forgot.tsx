@@ -86,9 +86,9 @@ export function Forgot() {
   return (
     <AuthLayout title="找回密码" description="通过邮箱验证码重设登录密码。" alternate={{ href: loginLink(), label: '登录' }}>
       <ol class="steps" aria-label="找回密码进度">
-        <li classList={{ on: step() === 1 }}>填写邮箱</li>
-        <li classList={{ on: step() === 2 }}>验证并设置新密码</li>
-        <li classList={{ on: step() === 3 }}>完成</li>
+        <li aria-current={step() === 1 ? 'step' : undefined}>填写邮箱</li>
+        <li aria-current={step() === 2 ? 'step' : undefined}>验证并设置新密码</li>
+        <li aria-current={step() === 3 ? 'step' : undefined}>完成</li>
       </ol>
       <Show when={step() === 1}>
         <form class="stack-form" onSubmit={(event) => void send(event)}>
