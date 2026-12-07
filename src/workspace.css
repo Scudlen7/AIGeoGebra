@@ -464,6 +464,9 @@
 }
 
 @media(max-width:860px) {
+  .workbench {
+    min-height:760px
+  }
   .workbench .workspace-topbar {
     position:relative;
     min-height:0;

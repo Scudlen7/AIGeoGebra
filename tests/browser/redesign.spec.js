@@ -119,6 +119,13 @@ test('mobile tabs preserve the board and draft; navigation and theme work', asyn
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await expect(menu).toBeFocused()
   await page.screenshot({ path: 'test-results/redesign-mobile.png' })
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.getByRole('button', { name: '画板', exact: true }).click()
+  const stage = page.locator('.stage')
+  await expect.poll(() => stage.evaluate(panel => {
+    return panel.querySelector('.log').getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom
+  })).toBe(true)
 })
 
 test('desktop settings open separate pages and accept old section links', async ({ page }) => {
