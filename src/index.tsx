@@ -17,6 +17,8 @@ import { authSessionEnd, authUser, initPb, loggedIn } from './pb'
 import { isCalculatorMode } from './modes'
 import { workspacePath } from './api'
 import './styles.css'
+import './pages/home.css'
+import './workspace.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('缺少根节点')

@@ -250,9 +250,10 @@ test('graphing and CAS reopen their own workspaces from dashboard history', asyn
 test('homepage and trial are public; a legacy history link requires login and opens the same session', async ({ page }) => {
   await mockServices(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: /构造数学模型/ })).toBeVisible()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 1, name: 'AI GeoGebra' })).toBeVisible()
   await expect(page.locator('.board-host')).toHaveCount(0)
-  await page.getByRole('link', { name: '游客试用' }).click()
+  await main.getByRole('link', { name: '游客试用' }).click()
   await expect(page).toHaveURL(/\/try$/)
   await expect(page.getByLabel('描述你的问题')).toBeEnabled()
   await page.getByLabel('描述你的问题').fill('游客草稿')
@@ -269,7 +270,7 @@ test('homepage and trial are public; a legacy history link requires login and op
 test('login and registration both land on the personal workbench', async ({ page }) => {
   await mockServices(page)
   await page.goto('/')
-  await page.getByRole('link', { name: '登录', exact: true }).click()
+  await page.getByRole('banner').getByRole('link', { name: '登录', exact: true }).click()
   await signIn(page)
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole('heading', { name: '我的工作台' })).toBeVisible()

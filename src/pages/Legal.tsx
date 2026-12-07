@@ -12,8 +12,10 @@ export function Terms() {
     <div class="subpage">
       <AccountBar />
       <main id="main-content" class="prose">
-        <h1>用户协议</h1>
-        <p>更新日期为 2026 年 11 月 14 日。</p>
+        <header class="prose-head">
+          <h1>用户协议</h1>
+          <p>更新日期为 <time datetime="2026-11-14">2026 年 11 月 14 日</time>。</p>
+        </header>
         <p>AI 几何画板由严明华个人运营。本协议适用于访客和注册用户。平台提供几何、3D、概率和科学计算工具，以及通过自然语言驱动的 AI 作图和计算。有关个人信息的处理方式，请阅读<A href="/privacy">隐私政策</A>。</p>
 
         <h2>使用资格与账户</h2>
@@ -41,8 +43,10 @@ export function Privacy() {
     <div class="subpage">
       <AccountBar />
       <main id="main-content" class="prose">
-        <h1>隐私政策</h1>
-        <p>更新日期为 2026 年 11 月 14 日。</p>
+        <header class="prose-head">
+          <h1>隐私政策</h1>
+          <p>更新日期为 <time datetime="2026-11-14">2026 年 11 月 14 日</time>。</p>
+        </header>
         <p>AI 几何画板的个人信息处理者为严明华。隐私问题、个人信息权利请求和投诉可发至 <ContactEmail />。本政策适用于你访问网站、使用访客工作区、注册账号或配置个人模型时的数据处理。</p>
 
         <h2>我们处理哪些信息</h2>

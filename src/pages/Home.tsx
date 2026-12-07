@@ -1,9 +1,11 @@
 import { A, Navigate, useSearchParams } from '@solidjs/router'
 import { For, Show, createMemo, createSignal } from 'solid-js'
+import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
 import { workspacePath } from '../api'
-import { modeList } from '../modes'
+import { isCalculatorMode, modeList } from '../modes'
 import { loggedIn } from '../pb'
+import type { CalculatorMode } from '../types'
 
 const modeIntro = {
   geometry: { title: '平面几何', description: '构造点、线与圆，检验垂直、相切等位置关系。' },
@@ -81,42 +83,41 @@ function CircleExample() {
 }
 
 function Landing() {
+  const [selectedMode, setSelectedMode] = createSignal<CalculatorMode | ''>('')
+  const moduleUrl = (mode: CalculatorMode | '') => `${loggedIn() ? '/dashboard' : '/try'}${mode ? `?mode=${mode}` : ''}`
   return (
-    <div class="landing">
-      <a class="skip-link" href="#main-content">跳到主要内容</a>
-      <header class="landing-nav">
-        <A href="/" class="brand" aria-label="AI GeoGebra 首页"><img src="/design/mark.svg" alt="" /><span>AI GeoGebra</span></A>
-        <nav class="landing-nav-links" aria-label="首页导航">
-          <a href="#example">交互示例</a><a href="#modules">数学工作区</a>
-        </nav>
-        <nav class="landing-actions" aria-label="账户导航">
-          <Show when={loggedIn()} fallback={<><A href="/login" class="landing-text-link">登录</A><A href="/register" class="btn ghost">注册</A></>}>
-            <A href="/dashboard" class="btn">进入工作台 <Icon name="arrow-right" /></A>
-          </Show>
-        </nav>
-      </header>
+    <div class="subpage landing">
+      <AccountBar home />
 
       <main id="main-content" tabIndex={-1}>
+        <nav class="landing-nav" aria-label="首页导航">
+          <a href="#modules">数学模块</a><a href="#example">交互示例</a>
+        </nav>
         <section class="landing-hero" aria-labelledby="home-title">
-          <div class="landing-intro">
-            <p class="landing-discipline">交互式数学探索</p>
-            <h1 id="home-title">从问题出发，<span>构造数学模型</span></h1>
-            <p class="landing-lede">用中文描述数学问题，在 GeoGebra 中执行 AI 生成的作图与计算命令，观察图形、检验条件、探索结论。</p>
-            <div class="landing-actions">
-              <Show when={loggedIn()} fallback={<A href="/try" class="btn">游客试用 <Icon name="arrow-right" /></A>}>
-                <A href="/dashboard" class="btn">打开我的工作台 <Icon name="arrow-right" /></A>
-              </Show>
-              <a href="#modules" class="landing-text-link">浏览数学模块</a>
+          <h1 id="home-title">AI GeoGebra</h1>
+          <p class="landing-lede">用中文描述数学问题，在 GeoGebra 中作图、计算并验证结论。</p>
+          <div class="landing-launch">
+            <label for="landing-mode">今天想探索什么？</label>
+            <div class="landing-launch-controls">
+              <select id="landing-mode" aria-label="选择数学模块" value={selectedMode()} onChange={(event) => {
+                const mode = event.currentTarget.value
+                if (mode === '' || isCalculatorMode(mode)) setSelectedMode(mode)
+              }}>
+                <option value="">默认数学模块</option>
+                <For each={modeList}>{(mode) => <option value={mode.id}>{modeIntro[mode.id].title}</option>}</For>
+              </select>
+              <A href={moduleUrl(selectedMode())} class="btn">
+                {loggedIn() ? '打开我的工作台' : '游客试用'} <Icon name="arrow-right" />
+              </A>
             </div>
           </div>
-          <CircleExample />
         </section>
 
         <section class="landing-modes" id="modules" aria-labelledby="landing-modes-title">
           <h2 id="landing-modes-title">数学工作区</h2>
           <div class="module-grid">
             <For each={modeList}>{(mode) => (
-              <A class="module-card" href={`${loggedIn() ? '/dashboard' : '/try'}?mode=${mode.id}`}>
+              <A class="module-card" href={moduleUrl(mode.id)}>
                 <Icon name={mode.icon} />
                 <div>
                   <h3>{modeIntro[mode.id].title}</h3>
@@ -127,8 +128,8 @@ function Landing() {
             )}</For>
           </div>
         </section>
+        <CircleExample />
       </main>
-      <footer class="landing-footer"><span>AI GeoGebra</span><div class="legal-links"><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A></div></footer>
     </div>
   )
 }

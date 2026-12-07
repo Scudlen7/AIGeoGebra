@@ -56,7 +56,42 @@ test('the public geometry example keeps its right angle as the keyboard moves P'
   expect((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y)).toBeCloseTo(0, 2)
   await expect(figure.getByText('∠APB = 90°')).toBeVisible()
   await expect(page.getByRole('link', { name: /函数绘图/ })).toHaveAttribute('href', '/try?mode=graphing')
+  const cards = page.getByRole('region', { name: '数学工作区' }).getByRole('link')
+  const [first, second] = await Promise.all([cards.first().boundingBox(), cards.nth(1).boundingBox()])
+  expect(second.x).toBe(first.x)
+  expect(second.y).toBeGreaterThan(first.y)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('desktop home uses two columns and opens the selected module by keyboard', async ({ page }) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const home = page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '首页' })
+  await expect(home).toHaveAttribute('aria-current', 'page')
+
+  const main = page.getByRole('main')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '跳到主要内容' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(main).toBeFocused()
+
+  const cards = main.getByRole('region', { name: '数学工作区' }).getByRole('link')
+  await expect(cards).toHaveCount(6)
+  const [first, second, third] = await Promise.all([0, 1, 2].map(index => cards.nth(index).boundingBox()))
+  expect(second.x).toBeGreaterThan(first.x)
+  expect(second.y).toBe(first.y)
+  expect(third.x).toBe(first.x)
+  expect(third.y).toBeGreaterThan(first.y)
+
+  const module = main.getByRole('combobox', { name: '选择数学模块' })
+  await module.selectOption('graphing')
+  await module.focus()
+  await page.keyboard.press('Tab')
+  await expect(main.getByRole('link', { name: '游客试用' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/try\?mode=graphing$/)
+  await expect(page.getByRole('button', { name: '绘图', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('mobile tabs preserve the board and draft; navigation and theme work', async ({ page }) => {
@@ -75,11 +110,22 @@ test('mobile tabs preserve the board and draft; navigation and theme work', asyn
   await page.getByRole('button', { name: '切换深色' }).click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.getByRole('button', { name: '打开导航' }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  const menu = page.getByRole('button', { name: '打开导航' })
+  await menu.press('Enter')
+  await expect(menu).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('dialog', { name: '导航菜单' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(menu).toBeFocused()
   await page.screenshot({ path: 'test-results/redesign-mobile.png' })
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.getByRole('button', { name: '画板', exact: true }).click()
+  const stage = page.locator('.stage')
+  await expect.poll(() => stage.evaluate(panel => {
+    return panel.querySelector('.log').getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom
+  })).toBe(true)
 })
 
 test('desktop settings open separate pages and accept old section links', async ({ page }) => {
@@ -404,11 +450,10 @@ for (const width of [1440, 768, 390, 320]) {
       }
       if (['/login', '/register', '/forgot'].includes(route)) {
         await expect(page.getByRole('link', { name: 'AI GeoGebra 首页' })).toBeVisible()
-        if (width === 1440) {
-          const story = await page.getByRole('region', { name: '关于 AI GeoGebra' }).boundingBox()
-          const form = await page.getByRole('main').boundingBox()
-          expect(story.x + story.width).toBeLessThan(form.x)
-        }
+        const form = await page.getByRole('main').boundingBox()
+        expect(form.width).toBeLessThanOrEqual(420)
+        const contentWidth = await page.evaluate(() => document.documentElement.clientWidth)
+        expect(form.x + form.width / 2).toBeCloseTo(contentWidth / 2, 0)
       }
       if (width === 1440 || width === 390) await page.screenshot({ path: `test-results/redesign-${route.slice(1).replaceAll('/', '-')}-${width}.png`, fullPage: true })
     }
