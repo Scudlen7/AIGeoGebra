@@ -416,6 +416,8 @@ test('dashboard shows usage and a compact paginated history with session actions
     await expect(metrics.filter({ hasText: label }).locator('strong')).toHaveText(value)
   }
   const chart = main.getByRole('region', { name: '近 7 天请求' })
+  await expect(chart.getByText('10 次请求', { exact: true })).toBeVisible()
+  await expect(chart.getByText('累计', { exact: true })).toBeVisible()
   await expect(chart.getByRole('listitem', { name: '2026-11-07，4 次请求' })).toBeVisible()
   await chart.getByText('按模型查看请求数', { exact: true }).click()
   await expect(chart.getByText('test', { exact: true })).toBeVisible()
