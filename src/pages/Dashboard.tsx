@@ -28,36 +28,39 @@ function UsageTrend(props: { usage: UsageSummary }) {
   const step = () => Math.max(1, Math.ceil(Math.max(...props.usage.days.map((day) => day.requests)) / 4))
 
   return (
-    <>
+    <div class="dashboard-usage-grid">
       <Show when={props.usage.days.some((day) => day.requests > 0)} fallback={<p class="dashboard-empty dashboard-trend-state">近 7 天暂无请求记录。</p>}>
-        <div class="dashboard-chart">
-          <div class="dashboard-chart-axis" aria-hidden="true">
-            <For each={[4, 3, 2, 1, 0]}>{(tick) => <span>{countFormat.format(tick * step())}</span>}</For>
+        <div>
+          <p class="dashboard-period-total"><strong>{countFormat.format(props.usage.days.reduce((total, day) => total + day.requests, 0))}</strong> 次请求</p>
+          <div class="dashboard-chart">
+            <div class="dashboard-chart-axis" aria-hidden="true">
+              <For each={[4, 3, 2, 1, 0]}>{(tick) => <span>{countFormat.format(tick * step())}</span>}</For>
+            </div>
+            <ol class="dashboard-chart-bars" role="list" aria-label="每日请求量">
+              <For each={props.usage.days}>{(day) => {
+                const label = `${day.date}，${countFormat.format(day.requests)} 次请求`
+                return (
+                  <li aria-label={label} title={label}>
+                    <div class="dashboard-chart-track" aria-hidden="true">
+                      <span style={{ height: `${day.requests / (4 * step()) * 100}%` }} />
+                    </div>
+                    <time dateTime={day.date} aria-hidden="true">{day.date.slice(5)}</time>
+                  </li>
+                )
+              }}</For>
+            </ol>
           </div>
-          <ol class="dashboard-chart-bars" role="list" aria-label="每日请求量">
-            <For each={props.usage.days}>{(day) => {
-              const label = `${day.date}，${countFormat.format(day.requests)} 次请求`
-              return (
-                <li aria-label={label} title={label}>
-                  <div class="dashboard-chart-track" aria-hidden="true">
-                    <span style={{ height: `${day.requests / (4 * step()) * 100}%` }} />
-                  </div>
-                  <time dateTime={day.date} aria-hidden="true">{day.date.slice(5)}</time>
-                </li>
-              )
-            }}</For>
-          </ol>
         </div>
       </Show>
       <details class="dashboard-model-usage">
-        <summary>按模型查看请求数</summary>
+        <summary><span>按模型查看请求数</span> <small>累计</small></summary>
         <Show when={props.usage.models.length > 0} fallback={<p class="empty">还没有请求记录。</p>}>
           <ul role="list">
             <For each={props.usage.models}>{(item) => <li><span>{item.model}</span><strong>{countFormat.format(item.requests)}</strong></li>}</For>
           </ul>
         </Show>
       </details>
-    </>
+    </div>
   )
 }
 
@@ -245,14 +248,31 @@ export function Dashboard() {
         <section class="dashboard-metrics" aria-label="用量概况">
           <For each={metrics}>{(metric) => (
             <article class="dashboard-panel dashboard-metric">
-              <header><h2>{metric.label}</h2><Icon name={metric.icon} /></header>
-              <strong>{metric.value()?.toLocaleString('zh-CN') ?? '—'}</strong>
-              <p>{metric.description}</p>
+              <header><span class="dashboard-metric-icon"><Icon name={metric.icon} /></span><h2>{metric.label}</h2></header>
+              <div class="dashboard-metric-value">
+                <strong>{metric.value()?.toLocaleString('zh-CN') ?? '—'}</strong>
+                <p>{metric.description}</p>
+              </div>
             </article>
           )}</For>
         </section>
 
         <div class="dashboard-panels">
+          <section class="dashboard-panel dashboard-usage" aria-labelledby="dashboard-usage">
+            <h2 id="dashboard-usage">近 7 天请求</h2>
+            <p class="dashboard-caption">按北京时间统计模型请求次数</p>
+            <Show when={summary()} fallback={
+              <div class="dashboard-empty dashboard-trend-state">
+                <Show when={usageError()} fallback={<p role="status">正在读取用量…</p>}>
+                  <p role="alert">{usageError()}</p>
+                  <button class="btn ghost" type="button" onClick={() => void loadUsage()}>重试用量</button>
+                </Show>
+              </div>
+            }>
+              {(usage) => <UsageTrend usage={usage()} />}
+            </Show>
+          </section>
+
           <section class="dashboard-panel dashboard-history" aria-labelledby="session-history">
             <div class="dashboard-panel-heading">
               <h2 id="session-history">历史会话</h2>
@@ -276,6 +296,9 @@ export function Dashboard() {
             <Show when={!loading()} fallback={<p class="dashboard-empty" role="status">正在读取你的会话…</p>}>
               <Show when={!listError()} fallback={<div class="dashboard-empty"><p role="alert">{listError()}</p><button class="btn ghost" type="button" onClick={() => void loadSessions()}>重新读取</button></div>}>
                 <Show when={visibleSessions().length > 0} fallback={<div class="dashboard-empty"><h3>{query().trim() ? '没有找到相关会话' : '这个模块还没有会话'}</h3><p>{query().trim() ? `当前只搜索${modeDefinition(mode()).label}会话。` : '新建会话，开始一次数学探索。'}</p></div>}>
+                  <div class="dashboard-session-head" aria-hidden="true">
+                    <span>会话名称</span><span>数学模块</span><span>更新时间</span><span>操作</span>
+                  </div>
                   <ul class="session-list" role="list">
                     <For each={visibleSessions()}>{(item) => {
                       const name = () => item.name || '未命名会话'
@@ -283,18 +306,23 @@ export function Dashboard() {
                       return (
                         <li>
                           <div class="dashboard-session">
-                            <span class="dashboard-session-icon"><Icon name={definition.icon} /></span>
                             <div class="dashboard-session-info">
+                              <span class="dashboard-session-icon"><Icon name={definition.icon} /></span>
                               <strong title={name()}>{name()}</strong>
-                              <p>{definition.label}<Show when={sessionTime(item)}>{(date) => <> · <time dateTime={date().toISOString()}>{timeFormat.format(date())}</time></>}</Show></p>
                             </div>
-                            <A class="dashboard-open-session" href={workspacePath(item.id)} aria-label={`打开 ${name()}`}>打开</A>
-                            <button class="dashboard-session-menu" type="button" aria-label={`更多操作 ${name()}`} aria-expanded={expanded() === item.id}
-                              disabled={updating()} onClick={() => {
-                                setExpanded(expanded() === item.id ? '' : item.id)
-                                setEditing(false)
-                                setActionError('')
-                              }}>…</button>
+                            <span class="dashboard-session-mode">{definition.label}</span>
+                            <span class="dashboard-session-updated">
+                              <Show when={sessionTime(item)} fallback="—">{(date) => <time dateTime={date().toISOString()}>{timeFormat.format(date())}</time>}</Show>
+                            </span>
+                            <div class="dashboard-session-controls">
+                              <A class="dashboard-open-session" href={workspacePath(item.id)} aria-label={`打开 ${name()}`}>打开</A>
+                              <button class="dashboard-session-menu" type="button" aria-label={`更多操作 ${name()}`} aria-expanded={expanded() === item.id}
+                                disabled={updating()} onClick={() => {
+                                  setExpanded(expanded() === item.id ? '' : item.id)
+                                  setEditing(false)
+                                  setActionError('')
+                                }}>…</button>
+                            </div>
                           </div>
                           <Show when={expanded() === item.id}>
                             <Show when={editing()} fallback={<div class="dashboard-session-actions">
@@ -322,21 +350,6 @@ export function Dashboard() {
                   </Show>
                 </Show>
               </Show>
-            </Show>
-          </section>
-
-          <section class="dashboard-panel dashboard-usage" aria-labelledby="dashboard-usage">
-            <h2 id="dashboard-usage">近 7 天请求</h2>
-            <p class="dashboard-caption">按北京时间统计模型请求次数</p>
-            <Show when={summary()} fallback={
-              <div class="dashboard-empty dashboard-trend-state">
-                <Show when={usageError()} fallback={<p role="status">正在读取用量…</p>}>
-                  <p role="alert">{usageError()}</p>
-                  <button class="btn ghost" type="button" onClick={() => void loadUsage()}>重试用量</button>
-                </Show>
-              </div>
-            }>
-              {(usage) => <UsageTrend usage={usage()} />}
             </Show>
           </section>
         </div>
