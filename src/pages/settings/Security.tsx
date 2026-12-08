@@ -154,47 +154,56 @@ export function SecuritySettings() {
       </header>
       <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>
       <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
-      <div class="settings-row">
-        <div><h3 class="settings-row-title">昵称</h3><p>{String(authUser()?.name || '尚未设置')}</p></div>
-        <button class="btn ghost" type="button" aria-expanded={editing() === 'name'} disabled={busy()} onClick={() => edit(editing() === 'name' ? null : 'name')}>编辑昵称</button>
-      </div>
-      <Show when={editing() === 'name'}>
-        <form class="stack-form settings-editor" onSubmit={saveName}>
-          <label>昵称<input value={name()} onInput={(event) => setName(event.currentTarget.value)} /></label>
-          {formActions('保存昵称')}
-        </form>
-      </Show>
-      <div class="settings-row">
-        <div><h3 class="settings-row-title">邮箱</h3><p>{String(authUser()?.email || '尚未设置')}</p></div>
-        <button class="btn ghost" type="button" aria-expanded={editing() === 'email'} disabled={busy()} onClick={() => edit(editing() === 'email' ? null : 'email')}>更换邮箱</button>
-      </div>
-      <Show when={editing() === 'email'}>
-        <form class="stack-form settings-editor" onSubmit={changeEmail}>
-          <div class="form-field">
-            <label for="settings-new-email">新邮箱</label>
-            <div class="code-row">
-              <input id="settings-new-email" type="email" autocomplete="email" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
-              <button class="btn ghost" type="button" disabled={busy() || wait() > 0} onClick={() => void sendEmailCode()}>
-                {wait() > 0 ? `${wait()} 秒后重发` : sending() ? '发送中…' : '发送验证码'}
-              </button>
-            </div>
+      <section class="settings-group" aria-labelledby="settings-profile-title">
+        <h3 id="settings-profile-title">个人资料</h3>
+        <div class="settings-row">
+          <div class="settings-profile">
+            <span class="avatar" aria-hidden="true">{[...String(authUser()?.name || '账')][0]}</span>
+            <div><h4 class="settings-row-title">昵称</h4><p>{String(authUser()?.name || '尚未设置')}</p></div>
           </div>
-          <label>新邮箱验证码<input inputMode="numeric" autocomplete="one-time-code" maxlength={4} value={code()} onInput={(event) => setCode(event.currentTarget.value)} /></label>
-          {formActions('更新邮箱')}
-        </form>
-      </Show>
-      <div class="settings-row">
-        <div><h3 class="settings-row-title">密码</h3><p>使用当前密码验证后，可以设置新的登录密码。</p></div>
-        <button class="btn ghost" type="button" aria-expanded={editing() === 'password'} disabled={busy()} onClick={() => edit(editing() === 'password' ? null : 'password')}>修改密码</button>
-      </div>
-      <Show when={editing() === 'password'}>
-        <form class="stack-form settings-editor" onSubmit={changePassword}>
-          <label>当前密码<input type="password" autocomplete="current-password" value={oldPassword()} onInput={(event) => setOldPassword(event.currentTarget.value)} /></label>
-          <label>新密码<input type="password" autocomplete="new-password" value={password()} onInput={(event) => setPassword(event.currentTarget.value)} /></label>
-          <label>确认新密码<input type="password" autocomplete="new-password" value={passwordConfirm()} onInput={(event) => setPasswordConfirm(event.currentTarget.value)} /></label>
-          {formActions('更新密码')}
-        </form>
-      </Show>
+          <button class="btn ghost" type="button" aria-expanded={editing() === 'name'} disabled={busy()} onClick={() => edit(editing() === 'name' ? null : 'name')}>编辑昵称</button>
+        </div>
+        <Show when={editing() === 'name'}>
+          <form class="stack-form settings-editor" onSubmit={saveName}>
+            <label>昵称<input value={name()} onInput={(event) => setName(event.currentTarget.value)} /></label>
+            {formActions('保存昵称')}
+          </form>
+        </Show>
+        <div class="settings-row">
+          <div><h4 class="settings-row-title">邮箱</h4><p>{String(authUser()?.email || '尚未设置')}</p></div>
+          <button class="btn ghost" type="button" aria-expanded={editing() === 'email'} disabled={busy()} onClick={() => edit(editing() === 'email' ? null : 'email')}>更换邮箱</button>
+        </div>
+        <Show when={editing() === 'email'}>
+          <form class="stack-form settings-editor" onSubmit={changeEmail}>
+            <div class="form-field">
+              <label for="settings-new-email">新邮箱</label>
+              <div class="code-row">
+                <input id="settings-new-email" type="email" autocomplete="email" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
+                <button class="btn ghost" type="button" disabled={busy() || wait() > 0} onClick={() => void sendEmailCode()}>
+                  {wait() > 0 ? `${wait()} 秒后重发` : sending() ? '发送中…' : '发送验证码'}
+                </button>
+              </div>
+            </div>
+            <label>新邮箱验证码<input inputMode="numeric" autocomplete="one-time-code" maxlength={4} value={code()} onInput={(event) => setCode(event.currentTarget.value)} /></label>
+            {formActions('更新邮箱')}
+          </form>
+        </Show>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-sign-in-title">
+        <h3 id="settings-sign-in-title">登录安全</h3>
+        <div class="settings-row">
+          <div><h4 class="settings-row-title">密码</h4><p>使用当前密码验证后，可以设置新的登录密码。</p></div>
+          <button class="btn ghost" type="button" aria-expanded={editing() === 'password'} disabled={busy()} onClick={() => edit(editing() === 'password' ? null : 'password')}>修改密码</button>
+        </div>
+        <Show when={editing() === 'password'}>
+          <form class="stack-form settings-editor" onSubmit={changePassword}>
+            <label>当前密码<input type="password" autocomplete="current-password" value={oldPassword()} onInput={(event) => setOldPassword(event.currentTarget.value)} /></label>
+            <label>新密码<input type="password" autocomplete="new-password" value={password()} onInput={(event) => setPassword(event.currentTarget.value)} /></label>
+            <label>确认新密码<input type="password" autocomplete="new-password" value={passwordConfirm()} onInput={(event) => setPasswordConfirm(event.currentTarget.value)} /></label>
+            {formActions('更新密码')}
+          </form>
+        </Show>
+      </section>
     </section>
   )
 }

@@ -105,14 +105,9 @@ export function ModelSettings() {
   return (
     <Show when={editing()} keyed fallback={
       <section aria-labelledby="model-settings-title">
-        <header class="settings-section-head provider-heading">
-          <div>
-            <h2 id="model-settings-title">模型偏好</h2>
-            <p>连接你的模型供应商，选择数学助手作图时使用的默认模型。</p>
-          </div>
-          <button class="btn" type="button" disabled={loading() || Boolean(removing())} onClick={() => setEditing({})}>
-            <span aria-hidden="true">＋</span>添加供应商
-          </button>
+        <header class="settings-section-head">
+          <h2 id="model-settings-title">模型偏好</h2>
+          <p>连接你的模型供应商，选择数学助手作图时使用的默认模型。</p>
         </header>
         <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
         <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>
@@ -137,8 +132,13 @@ export function ModelSettings() {
             </Show>
           </div>
 
-          <div class="settings-group">
-            <h3>个人供应商</h3>
+          <section class="settings-group" aria-labelledby="settings-providers-title">
+            <header class="provider-heading">
+              <h3 id="settings-providers-title">个人供应商</h3>
+              <button class="btn ghost" type="button" disabled={Boolean(removing())} onClick={() => setEditing({})}>
+                <span aria-hidden="true">＋</span>添加供应商
+              </button>
+            </header>
             <Show when={providerError()}><p class="settings-feedback" role="alert">{providerError()}</p></Show>
             <Show when={providers().length} fallback={<p class="provider-empty">添加一个供应商，获取它的模型列表。</p>}>
               <ul class="settings-list">
@@ -160,7 +160,7 @@ export function ModelSettings() {
                 )}</For>
               </ul>
             </Show>
-          </div>
+          </section>
         </Show>
         <Show when={gateways().length}>
           <details class="settings-gateway">
