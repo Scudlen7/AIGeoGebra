@@ -90,7 +90,7 @@ export function Register() {
   }
 
   return (
-    <AuthLayout title="创建账户" description="验证邮箱后进入个人工作台。" alternate={{ href: params.redirect ? `/login?redirect=${encodeURIComponent(safeRedirect(params.redirect))}` : '/login', label: '登录' }}>
+    <AuthLayout showcase title="创建账户" description="验证邮箱后进入个人工作台。" alternate={{ href: params.redirect ? `/login?redirect=${encodeURIComponent(safeRedirect(params.redirect))}` : '/login', label: '登录', prompt: '已有账户？' }}>
       <form class="stack-form" onSubmit={(event) => void submit(event)}>
         <label>
           昵称

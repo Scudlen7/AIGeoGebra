@@ -1447,6 +1447,85 @@ label {
 .auth-card>.banner,.auth-card>.lede+.btn {
   margin-top:var(--s4)
 }
+.auth-split {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:minmax(min-content,1fr)
+}
+.auth-split .auth-card {
+  width:min(calc(100% - 2 * var(--s6)),400px);
+  margin-block:clamp(32px,6vh,64px);
+  padding:0;
+  border:0;
+  background:none;
+  box-shadow:none
+}
+.auth-split .auth-brand {
+  margin-bottom:var(--s6)
+}
+.auth-split .auth-brand img {
+  width:36px;
+  height:36px
+}
+.auth-split .auth-card-head {
+  margin-bottom:var(--s6);
+  text-align:start
+}
+.auth-split h1 {
+  font-size:clamp(30px,3vw,40px);
+  line-height:1.15
+}
+.auth-split .stack-form {
+  gap:var(--s3)
+}
+.auth-split .stack-form label,.auth-split .form-field {
+  gap:var(--s1)
+}
+.auth-split .auth-card input:not([type=checkbox]),.auth-split .auth-card .btn {
+  min-height:46px;
+  border-radius:999px
+}
+.auth-split .auth-card input:not([type=checkbox]) {
+  padding-inline:var(--s4);
+  border-color:color-mix(in srgb,var(--border) 68%,var(--muted));
+  background:var(--panel);
+  font-size:16px
+}
+.auth-split .code-row {
+  flex-wrap:nowrap
+}
+.auth-split .code-row input {
+  flex:1 1 0;
+  width:0!important
+}
+.auth-alternate {
+  margin-top:var(--s4);
+  color:var(--muted);
+  font-size:14px
+}
+.auth-alternate a {
+  color:var(--text);
+  text-decoration:underline;
+  text-underline-offset:4px
+}
+.auth-showcase {
+  display:flex;
+  align-items:flex-end;
+  padding:clamp(32px,6vw,96px);
+  background-color:#092322;
+  background-image:linear-gradient(0deg,rgb(4 17 17 / .92),transparent 52%),url('/design/auth-showcase.webp');
+  background-position:center,center 40%;
+  background-size:cover;
+  color:#faf8f5
+}
+.auth-showcase p {
+  margin-bottom:var(--s3);
+  color:#c6dfd8;
+  font-size:14px
+}
+.auth-showcase h2 {
+  font-size:clamp(28px,4vw,54px);
+  line-height:1.2
+}
 .back-link {
   font-size:14px
 }
@@ -1591,6 +1670,12 @@ label {
   .auth-card {
     align-self:start;
     margin-block:var(--s6)
+  }
+  .auth-split {
+    grid-template-columns:minmax(0,1fr)
+  }
+  .auth-showcase {
+    display:none
   }
   .auth-links {
     gap:var(--s3)
