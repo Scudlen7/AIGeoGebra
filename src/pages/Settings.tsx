@@ -3,10 +3,14 @@ import { For, Show, createSignal, onCleanup, onMount, type ParentProps } from 's
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
 
-const categories = [
-  { href: '/settings/models', label: '模型偏好', description: '管理供应商并选择默认模型', icon: 'cube' },
-  { href: '/settings/security', label: '账户安全', description: '管理昵称、邮箱和密码', icon: 'gear-six' },
-  { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号', icon: 'list' },
+const groups = [
+  { label: '工作区', categories: [
+    { href: '/settings/models', label: '模型偏好', description: '管理供应商并选择默认模型', icon: 'cube' },
+  ] },
+  { label: '账户', categories: [
+    { href: '/settings/security', label: '账户安全', description: '管理昵称、邮箱和密码', icon: 'gear-six' },
+    { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号', icon: 'list' },
+  ] },
 ]
 
 const legacySections: Record<string, string> = {
@@ -34,24 +38,26 @@ export function Settings(props: ParentProps) {
     <div class="subpage">
       <AccountBar />
       <main id="main-content" class="settings-page" data-overview={location.pathname.replace(/\/$/, '') === '/settings'}>
-        <header class="settings-header">
+        <div class="settings-rail">
           <h1>设置</h1>
-          <p>管理模型、账户和会话数据。</p>
-        </header>
-        <div class="settings-layout">
           <nav class="settings-nav" aria-label="设置分类">
-            <For each={categories}>{(category) => (
-              <A href={category.href} end activeClass="active" aria-label={category.label}>
-                <Icon name={category.icon} />
-                <span>{category.label}<small>{category.description}</small></span>
-                <Icon name="arrow-right" />
-              </A>
+            <For each={groups}>{(group) => (
+              <div class="settings-nav-group" role="group" aria-label={group.label}>
+                <p aria-hidden="true">{group.label}</p>
+                <For each={group.categories}>{(category) => (
+                  <A href={category.href} end activeClass="active" aria-label={category.label}>
+                    <Icon name={category.icon} />
+                    <span>{category.label}<small>{category.description}</small></span>
+                    <Icon name="arrow-right" />
+                  </A>
+                )}</For>
+              </div>
             )}</For>
           </nav>
-          <div class="settings-content">
-            <A class="back-link settings-back" href="/settings"><span aria-hidden="true">←</span> 返回设置</A>
-            {props.children}
-          </div>
+        </div>
+        <div class="settings-content">
+          <A class="back-link settings-back" href="/settings"><span aria-hidden="true">←</span> 返回设置</A>
+          {props.children}
         </div>
       </main>
     </div>
