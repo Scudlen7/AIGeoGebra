@@ -412,6 +412,35 @@ test('security forms open individually and data actions remain available', async
   await expect(page).toHaveURL(/\/settings\/data$/)
 })
 
+test('public legal pages switch documents and follow chapter links', async ({ page }) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.goto('/privacy')
+  const main = page.getByRole('main')
+  const tabs = main.getByRole('navigation', { name: '法律文件' })
+  const contents = main.getByRole('navigation', { name: '本页目录' })
+  const services = main.getByRole('heading', { name: '发送问题和使用第三方服务' })
+  await expect(tabs.getByRole('link', { name: '隐私政策' })).toHaveAttribute('aria-current', 'page')
+  await expect(contents.getByRole('link', { name: '我们处理哪些信息' })).toHaveAttribute('aria-current', 'location')
+
+  await contents.getByRole('link', { name: '发送问题和使用第三方服务' }).press('Enter')
+  await expect(page).toHaveURL(/\/privacy#privacy-services$/)
+  await expect(services).toBeFocused()
+  await expect(services).toBeInViewport()
+  await page.reload()
+  await expect(services).toBeInViewport()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(contents.getByRole('link', { name: '未成年人及政策更新' })).toHaveAttribute('aria-current', 'location')
+
+  await tabs.getByRole('link', { name: '用户协议' }).click()
+  await expect(page).toHaveURL(/\/terms$/)
+  await expect(main.getByRole('heading', { name: '用户协议' })).toBeVisible()
+  await expect(contents.getByRole('link', { name: '联系与争议' })).toHaveAttribute('href', '#terms-contact')
+  await expect(main.locator('time')).toHaveAttribute('datetime', '2026-11-14')
+  await expect(main.getByRole('link', { name: '数据管理' })).toHaveAttribute('href', '/settings/data')
+  await expect(main.locator('.legal-contact a')).toHaveAttribute('href', 'mailto:2744363348@qq.com')
+})
+
 for (const width of [1440, 768, 390, 320]) {
   test(`account and data pages fit at ${width}px`, async ({ page }) => {
     const errors = []

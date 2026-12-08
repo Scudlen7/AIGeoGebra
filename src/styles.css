@@ -586,7 +586,7 @@ em {
 .msg-enter-active,.msg-exit-active,.msg-move {
   transition:opacity 300ms var(--curve),transform 500ms var(--curve)
 }
-.page,.prose {
+.page {
   max-width:1120px;
   margin:var(--s6) auto var(--s12)
 }
@@ -1069,7 +1069,7 @@ label {
   gap:var(--s4);
   font-size:14px
 }
-.form-links a,.check a,.back-link,.prose a {
+.form-links a,.check a,.back-link,:is(.legal-intro,.legal-text) a {
   color:var(--text);
   text-decoration:underline;
   text-underline-offset:4px
@@ -1626,37 +1626,149 @@ label {
 .back-link {
   font-size:14px
 }
-.prose {
-  max-width:720px;
-  padding:clamp(16px,4vw,48px);
-  border:1px solid var(--border);
-  border-radius:var(--r3);
-  background:var(--panel);
+.legal-page {
+  max-width:1040px;
   overflow-wrap:anywhere
 }
-.prose-head {
-  padding-bottom:var(--s4);
+.legal-shell .breadcrumb {
+  display:none
+}
+.legal-head {
+  padding-bottom:var(--s6);
+  margin-bottom:var(--s8);
   border-bottom:1px solid var(--border)
 }
-.prose .prose-head p {
-  margin:var(--s2) 0 0;
+.legal-tabs {
+  display:inline-flex;
+  gap:var(--s1);
+  padding:var(--s1);
+  margin-bottom:var(--s6);
+  border:1px solid var(--border);
+  border-radius:9999px;
+  background:var(--rail);
+  font-size:14px
+}
+.legal-tabs a {
+  padding:var(--s2) var(--s4);
+  border-radius:9999px;
+  color:var(--muted)
+}
+.legal-tabs a:hover {
+  color:var(--text);
+  background:var(--soft)
+}
+.legal-tabs a[aria-current=page] {
+  background:var(--accent);
+  color:var(--on-action)
+}
+.legal-head h1 {
+  font-size:clamp(32px,4vw,44px);
+  line-height:1.2
+}
+.legal-intro {
+  max-width:720px;
+  margin-top:var(--s3);
+  line-height:1.7;
+  color:var(--muted)
+}
+.legal-date {
+  margin-top:var(--s4);
   color:var(--muted);
   font-size:14px
 }
-.prose h2 {
-  margin-top:var(--s8);
-  font-size:20px;
-  line-height:1.5
+.legal-date time {
+  color:var(--text)
 }
-.prose p,.prose ul {
+.legal-layout {
+  display:grid;
+  grid-template-columns:minmax(160px,200px) minmax(0,1fr);
+  gap:clamp(24px,4vw,56px);
+  align-items:start
+}
+.legal-contents {
+  position:sticky;
+  top:var(--s6);
+  font-size:14px
+}
+.legal-contents p {
+  margin-bottom:var(--s2);
+  color:var(--muted);
+  font-size:13px
+}
+.legal-contents ul {
+  padding:0;
+  margin:0;
+  border-inline-start:1px solid var(--border);
+  list-style:none
+}
+.legal-contents a {
+  display:block;
+  min-height:36px;
+  padding:var(--s2) var(--s3);
+  margin-inline-start:-1px;
+  border-inline-start:2px solid transparent;
+  color:var(--muted)
+}
+.legal-contents a:hover,.legal-contents a[aria-current=location] {
+  color:var(--text)
+}
+.legal-contents a[aria-current=location] {
+  border-color:var(--accent);
+  font-weight:500
+}
+.legal-section+.legal-section,.legal-contact {
+  margin-top:var(--s10)
+}
+.legal-section h2 {
+  scroll-margin-top:var(--s6);
+  font-size:22px;
+  line-height:1.4
+}
+.legal-section>p,.legal-section>ul {
   margin:var(--s3) 0 0;
   line-height:1.75
 }
-.prose ul {
+.legal-section ul {
   padding-inline-start:var(--s6)
 }
-.prose li+li {
+.legal-section li+li {
   margin-top:var(--s2)
+}
+.legal-summary,.legal-contact {
+  display:flex;
+  align-items:flex-start;
+  gap:var(--s3);
+  padding:var(--s4);
+  border:1px solid var(--border);
+  border-radius:var(--r3);
+  background:var(--panel);
+  font-size:14px
+}
+.legal-summary {
+  margin-block:var(--s3) var(--s4);
+  color:var(--muted)
+}
+.legal-summary-icon {
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  flex:none;
+  border-radius:50%;
+  background:var(--soft);
+  color:var(--text)
+}
+.legal-summary-icon .icon {
+  width:16px;
+  height:16px
+}
+.legal-summary strong {
+  color:var(--text);
+  font-weight:500
+}
+.legal-contact {
+  flex-wrap:wrap;
+  justify-content:space-between
 }
 .empty-panel {
   max-width:640px;
@@ -1720,6 +1832,15 @@ label {
   .dashboard-usage-grid {
     grid-template-columns:minmax(0,1fr);
     gap:var(--s4)
+  }
+  .legal-layout {
+    grid-template-columns:minmax(0,1fr)
+  }
+  .legal-contents {
+    position:static
+  }
+  .legal-contents a {
+    min-height:44px
   }
   .sidebar,.sidebar-toggle {
     display:none
