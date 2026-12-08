@@ -82,11 +82,38 @@
   display:none
 }
 .workbench .workspace {
+  --divider-width:var(--s4);
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+  grid-template-columns:calc((100% - var(--divider-width)) * var(--conversation-share)) var(--divider-width) minmax(0,1fr);
   flex:1;
-  min-height:0;
-  gap:var(--s4)
+  min-height:0
+}
+.workbench .workspace-divider {
+  display:grid;
+  place-items:center;
+  position:relative;
+  cursor:col-resize;
+  touch-action:none;
+  user-select:none;
+  outline-offset:-2px
+}
+.workbench .workspace-divider::before,.workbench .workspace-divider::after {
+  content:'';
+  border-radius:9999px;
+  background:var(--muted)
+}
+.workbench .workspace-divider::before {
+  position:absolute;
+  inset-block:var(--s2);
+  width:1px;
+  opacity:.4
+}
+.workbench .workspace-divider::after {
+  width:5px;
+  height:36px
+}
+.workbench .workspace-divider:is(:hover,:active,:focus-visible)::after {
+  background:var(--accent)
 }
 .workbench .conversation,.workbench .stage {
   display:flex;
@@ -504,6 +531,9 @@
   .workbench .workspace {
     display:block;
     position:relative
+  }
+  .workbench .workspace-divider {
+    display:none
   }
   .workbench .workspace[data-mobile=chat] .stage {
     position:absolute;

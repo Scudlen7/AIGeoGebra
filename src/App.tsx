@@ -25,6 +25,9 @@ const statusLabel = {
   skipped: '未执行',
 } as const
 
+const minimumConversationShare = 30
+const maximumConversationShare = 65
+
 function emptyCloudMap(): Record<CalculatorMode, CloudSession> {
   return {
     geometry: blankCloud('geometry'),
@@ -55,6 +58,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [draft, setDraft] = createSignal('')
   const [running, setRunning] = createSignal(false)
   const [mobileView, setMobileView] = createSignal<'chat' | 'board'>('chat')
+  const [conversationShare, setConversationShare] = createSignal(100 / 2.3)
   const [error, setError] = createSignal('')
   const [syncNote, setSyncNote] = createSignal({ ok: false, text: '' })
   const [pendingModes, setPendingModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
@@ -70,6 +74,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     name: 'aiggb.angle',
   })
   let host: HTMLDivElement | undefined
+  let dividerGrabOffset = 0
   let inputEl: HTMLTextAreaElement | undefined
   let clearDialog!: HTMLDialogElement
   let recoverAfterClear = false
@@ -624,6 +629,21 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     }
   }
 
+  function resizeConversation(share: number) {
+    setConversationShare(Math.min(maximumConversationShare, Math.max(minimumConversationShare, share)))
+  }
+
+  function resizeWithKeyboard(event: KeyboardEvent) {
+    switch (event.key) {
+      case 'ArrowLeft': resizeConversation(conversationShare() - 2); break
+      case 'ArrowRight': resizeConversation(conversationShare() + 2); break
+      case 'Home': resizeConversation(minimumConversationShare); break
+      case 'End': resizeConversation(maximumConversationShare); break
+      default: return
+    }
+    event.preventDefault()
+  }
+
   const emptyConversation = () => workspaceReady() && messagesFor(activeMode()).length === 0 && !running() && !draft()
   const showExamples = () => emptyConversation() && !activeSession().id && !activeSession().input.trim()
 
@@ -667,8 +687,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         <button type="button" class="btn ghost" classList={{ active: mobileView() === 'chat' }} aria-pressed={mobileView() === 'chat'} onClick={() => setMobileView('chat')}><Icon name="chat-circle-text" />对话</button>
         <button type="button" class="btn ghost" classList={{ active: mobileView() === 'board' }} aria-pressed={mobileView() === 'board'} onClick={() => setMobileView('board')}><Icon name="squares-four" />画板</button>
       </nav>
-      <main id="main-content" class="workspace" data-mobile={mobileView()} tabIndex={-1}>
-        <section class="conversation" aria-labelledby="conversation-title">
+      <main id="main-content" class="workspace" data-mobile={mobileView()} tabIndex={-1}
+        style={{ '--conversation-share': String(conversationShare() / 100) }}>
+        <section id="workspace-conversation" class="conversation" aria-labelledby="conversation-title">
           <h2 id="conversation-title" class="conversation-heading"><Icon name="chat-circle-text" />与数学助手对话</h2>
           <div class="conversation-content" classList={{ 'is-empty': emptyConversation() }}>
             <Show when={emptyConversation()}>
@@ -771,6 +792,29 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             </Show>
           </div>
         </section>
+
+        <div class="workspace-divider" role="separator" tabIndex={0} aria-orientation="vertical"
+          aria-label="调整对话与画板宽度" aria-controls="workspace-conversation"
+          aria-valuemin={minimumConversationShare} aria-valuemax={maximumConversationShare}
+          aria-valuenow={Math.round(conversationShare())} aria-valuetext={`对话宽度 ${Math.round(conversationShare())}%`}
+          title="拖动或使用左右方向键调整宽度"
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) return
+            const divider = event.currentTarget
+            event.preventDefault()
+            dividerGrabOffset = event.clientX - divider.getBoundingClientRect().left
+            divider.setPointerCapture(event.pointerId)
+            divider.focus({ preventScroll: true })
+          }}
+          onPointerMove={(event) => {
+            const divider = event.currentTarget
+            if (!divider.hasPointerCapture(event.pointerId)) return
+            const bounds = divider.parentElement!.getBoundingClientRect()
+            const width = bounds.width - divider.offsetWidth
+            if (width > 0) resizeConversation((event.clientX - bounds.left - dividerGrabOffset) / width * 100)
+          }}
+          onKeyDown={resizeWithKeyboard}
+        />
 
         <section class="stage" aria-labelledby="board-title">
           <div class="stage-tools">
