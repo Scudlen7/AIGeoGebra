@@ -40,7 +40,7 @@ export function Login() {
   }
 
   return (
-    <AuthLayout title="欢迎回来" description={description()} alternate={{ href: authLink('/register'), label: '注册' }}>
+    <AuthLayout showcase title="欢迎回来" description={description()} alternate={{ href: authLink('/register'), label: '注册', prompt: '还没有账户？' }}>
       <form class="stack-form" onSubmit={(event) => void submit(event)}>
         <label>
           邮箱

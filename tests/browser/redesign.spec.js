@@ -449,11 +449,26 @@ for (const width of [1440, 768, 390, 320]) {
         await expect(picker).toBeFocused()
       }
       if (['/login', '/register', '/forgot'].includes(route)) {
-        await expect(page.getByRole('link', { name: 'AI GeoGebra 首页' })).toBeVisible()
-        const form = await page.getByRole('main').boundingBox()
+        const main = page.getByRole('main')
+        const home = page.getByRole('link', { name: 'AI GeoGebra 首页' })
+        const showcase = page.locator('.auth-showcase')
+        await expect(home).toBeVisible()
+        const form = await main.boundingBox()
         expect(form.width).toBeLessThanOrEqual(420)
         const contentWidth = await page.evaluate(() => document.documentElement.clientWidth)
-        expect(form.x + form.width / 2).toBeCloseTo(contentWidth / 2, 0)
+        if (route !== '/forgot') {
+          await expect(main.getByRole('link', { name: route === '/login' ? '注册' : '登录', exact: true })).toBeVisible()
+        }
+        if (width === 1440 && route !== '/forgot') {
+          await expect(showcase).toBeVisible()
+          const panel = await showcase.boundingBox()
+          expect(form.x + form.width).toBeLessThan(panel.x)
+          expect(panel.width).toBeCloseTo(contentWidth / 2, 0)
+          expect(panel.height).toBeGreaterThanOrEqual(960)
+        } else {
+          await expect(showcase).toBeHidden()
+          expect(form.x + form.width / 2).toBeCloseTo(contentWidth / 2, 0)
+        }
       }
       if (width === 1440 || width === 390) await page.screenshot({ path: `test-results/redesign-${route.slice(1).replaceAll('/', '-')}-${width}.png`, fullPage: true })
     }

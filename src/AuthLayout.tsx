@@ -1,26 +1,49 @@
 import { A } from '@solidjs/router'
 import { Show, type JSX } from 'solid-js'
 
-export function AuthLayout(props: { title: string; description: string; alternate?: { href: string; label: string }; children: JSX.Element }) {
+export function AuthLayout(props: {
+  title: string
+  description: string
+  showcase?: boolean
+  alternate?: { href: string; label: string; prompt?: string }
+  children: JSX.Element
+}) {
+  const brand = () => (
+    <A class="auth-brand" href="/" aria-label="AI GeoGebra 首页">
+      <img src="/design/mark.svg" alt="" width="24" height="24" />
+      <span>AI GeoGebra</span>
+    </A>
+  )
   return (
-    <div class="auth-layout">
-      <header class="auth-header">
-        <A class="auth-brand" href="/" aria-label="AI GeoGebra 首页">
-          <img src="/design/mark.svg" alt="" width="24" height="24" />
-          <span>AI GeoGebra</span>
-        </A>
-        <nav class="auth-nav" aria-label="认证导航">
-          <A class="auth-home-link" href="/">返回首页</A>
-          <Show when={props.alternate}>{(link) => <A class="btn ghost" href={link().href}>{link().label}</A>}</Show>
-        </nav>
-      </header>
+    <div class="auth-layout" classList={{ 'auth-split': props.showcase }}>
+      <Show when={!props.showcase}>
+        <header class="auth-header">
+          {brand()}
+          <nav class="auth-nav" aria-label="认证导航">
+            <A class="auth-home-link" href="/">返回首页</A>
+            <Show when={props.alternate}>{(link) => <A class="btn ghost" href={link().href}>{link().label}</A>}</Show>
+          </nav>
+        </header>
+      </Show>
       <main id="main-content" class="auth-card">
+        <Show when={props.showcase}>{brand()}</Show>
         <header class="auth-card-head">
           <h1>{props.title}</h1>
           <p>{props.description}</p>
         </header>
         {props.children}
+        <Show when={props.showcase && props.alternate}>{(link) => (
+          <p class="auth-alternate">{link().prompt} <A href={link().href}>{link().label}</A></p>
+        )}</Show>
       </main>
+      <Show when={props.showcase}>
+        <aside class="auth-showcase" aria-label="关于 AI GeoGebra">
+          <div>
+            <p>AI GeoGebra</p>
+            <h2>把数学问题画出来</h2>
+          </div>
+        </aside>
+      </Show>
     </div>
   )
 }
