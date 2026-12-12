@@ -66,9 +66,9 @@ function retireUnused(app, email, purpose) {
   }
 }
 function subjectFor(purpose) {
-  if (purpose === "reset") return "AI 几何画板重置密码验证码"
-  if (purpose === "email_change") return "AI 几何画板修改邮箱验证码"
-  return "AI 几何画板注册验证码"
+  if (purpose === "reset") return "AI GeoGebra重置密码验证码"
+  if (purpose === "email_change") return "AI GeoGebra修改邮箱验证码"
+  return "AI GeoGebra注册验证码"
 }
 function sendCodeMail(app, email, code, purpose) {
   var settings = app.settings().meta

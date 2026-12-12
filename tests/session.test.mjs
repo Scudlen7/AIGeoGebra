@@ -26,6 +26,7 @@ test('new sessions require a first message and derive a title while preserving e
   assert.equal((await saveCloudSession(slot, messages, null)).name, '平行四边形')
   assert.equal((await saveCloudSession({ ...slot, name: '我的练习' }, messages, null)).name, '我的练习')
   assert.equal(sessionTitle('请画一个三角形'), '三角形')
+  assert.equal(sessionTitle('三角形 ABC，A(0,0)、B(5,0)，作外接圆'), '外接圆 · △ABC A(0,0) B(5,0)')
 })
 
 test('guest normalization preserves a full board snapshot alongside the latest log', async () => {

@@ -1,7 +1,13 @@
 import { A } from '@solidjs/router'
-import { For, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
+import { For, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
+import { fetchModels } from '../api'
+
+function PlatformModel() {
+  const [model] = createResource(async () => (await fetchModels().catch(() => []))[0]?.label)
+  return <>{model() || '当前启用的平台试用模型或用户自行配置的模型'}</>
+}
 
 const contactEmail = '2744363348@qq.com'
 
@@ -48,7 +54,7 @@ function LegalPage(props: { title: string; sections: LegalSection[]; children: J
           </nav>
           <h1>{props.title}</h1>
           <div class="legal-intro">{props.children}</div>
-          <p class="legal-date">更新日期为 <time datetime="2026-11-14">2026 年 11 月 14 日</time>。</p>
+          <p class="legal-date">更新日期为 <time datetime="2026-12-12">2026 年 12 月 12 日</time>。</p>
         </header>
         <div class="legal-layout">
           <nav class="legal-contents" aria-label="本页目录">
@@ -136,7 +142,7 @@ const termsSections: LegalSection[] = [
 export function Terms() {
   return (
     <LegalPage title="用户协议" sections={termsSections}>
-      <p>AI 几何画板由严明华个人运营。本协议适用于访客和注册用户。平台提供几何、3D、概率和科学计算工具，以及通过自然语言驱动的 AI 作图和计算。有关个人信息的处理方式，请阅读<A href="/privacy">隐私政策</A>。</p>
+      <p>AI GeoGebra由严明华个人运营。本协议适用于访客和注册用户。平台提供平面几何、空间几何、概率分布、科学计算、函数绘图与符号计算工具，以及通过自然语言驱动的 AI 作图和计算。有关个人信息的处理方式，请阅读<A href="/privacy">隐私政策</A>。</p>
     </LegalPage>
   )
 }
@@ -149,7 +155,7 @@ const privacySections: LegalSection[] = [
     body: () => (
       <ul>
         <li><strong>账户信息。</strong> 昵称和邮箱用于建立及管理账号，密码以哈希形式保存。注册、重置密码和修改邮箱时，QQ 邮箱处理收件邮箱及验证码邮件内容以完成投递。应用数据库保存验证码的校验哈希，验证码有效期为 10 分钟。</li>
-        <li><strong>会话与画板。</strong> 登录后的云端会话可包含名称、数学模块、对话、输入草稿、作图命令与结果、画板内容和科学计算的角度单位，用于跨设备恢复和继续编辑。</li>
+        <li><strong>会话与画板。</strong> 登录后的云端会话可包含名称、数学模块、对话、输入草稿、作图命令与结果、画板内容和科学计算的角度单位，用于跨设备恢复和继续编辑。开启公开分享后，任何持有链接的人均可查看会话标题、对话、图形和后续更新。可在工作区重置或关闭链接。</li>
         <li><strong>用量记录。</strong> 已登录用户的模型调用可产生账号关联的用量记录，包括请求时间、模型、是否经网关和供应商返回的 token 数，用于展示用量和维护服务。</li>
         <li><strong>访问日志。</strong> 站点访问日志可包含 IP 地址、请求时间、请求路径、响应状态和浏览器标识，用于排查故障和维护服务安全。访问日志保留 8 周（约 56 天）。</li>
         <li><strong>个人供应商。</strong> 你可选择保存供应商名称、接口地址、协议、模型列表和 API Key。Key 在服务端加密保存，供连接测试及模型调用使用，已保存的明文 Key 不会返回给浏览器。</li>
@@ -162,7 +168,7 @@ const privacySections: LegalSection[] = [
     summary: '平台模型、个人模型和 GeoGebra 涉及的信息处理。',
     body: () => (
       <ul>
-        <li><strong>平台模型。</strong> 点击发送后，平台会把本轮问题、用于续答的会话消息、相关画板对象及工具执行结果转发给模型服务，以生成回复和作图命令。当前默认调用 DeepSeek 官方开放平台的 DeepSeek‑V4.1‑Flash‑1017。你可以查看 <a href="https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-privacy-policy.html">DeepSeek 开放平台隐私政策</a>。</li>
+        <li><strong>平台模型。</strong> 点击发送后，平台会把本轮问题、所附题目图片、用于续答的会话消息、相关画板对象及工具执行结果转发给模型服务，以生成回复和作图命令。当前默认使用 <PlatformModel />。</li>
         <li><strong>个人模型。</strong> 选择个人供应商后，上述请求上下文会发送到你配置的接口，Key 用于向该接口鉴权。平台当前未安排默认模型请求及云端会话在境外处理。你自选的供应商可能在境外运行，使用前请核对其处理地点、保留规则和隐私政策。</li>
         <li><strong>GeoGebra 画板。</strong> 作图命令在浏览器中执行。打开工作区时，浏览器向 GeoGebra 请求画板脚本和配套资源，资源服务可能收到 IP 地址和浏览器请求信息。详情见 <a href="https://www.geogebra.org/privacy">GeoGebra 隐私政策</a>。</li>
       </ul>
@@ -200,7 +206,7 @@ const privacySections: LegalSection[] = [
 export function Privacy() {
   return (
     <LegalPage title="隐私政策" sections={privacySections}>
-      <p>AI 几何画板的个人信息处理者为严明华。隐私问题、个人信息权利请求和投诉可发至 <ContactEmail />。本政策适用于你访问网站、使用访客工作区、注册账号或配置个人模型时的数据处理。</p>
+      <p>AI GeoGebra的个人信息处理者为严明华。隐私问题、个人信息权利请求和投诉可发至 <ContactEmail />。本政策适用于你访问网站、使用访客工作区、注册账号或配置个人模型时的数据处理。</p>
     </LegalPage>
   )
 }

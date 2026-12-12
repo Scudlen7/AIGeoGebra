@@ -30,6 +30,13 @@ type GgbApi = {
   reset: () => void
   setSize: (width: number, height: number) => void
   refreshViews?: () => void
+  getPNGBase64?: (scale: number, transparent: boolean) => string
+  exportSVG?: (callback: (svg: string) => void) => void
+  remove?: () => void
+  undo?: () => void
+  redo?: () => void
+  getViewProperties?: () => string
+  setCoordSystem?: (left: number, right: number, bottom: number, top: number) => void
   showAllObjects?: () => void
   addMultiuserSelection?: (client: string, title: string, color: string, label: string, implicit: boolean) => void
   removeMultiuserSelections?: (client: string) => void
@@ -117,11 +124,57 @@ export function currentAppName() {
 export function unmountBoard() {
   for (const stop of [...boardListeners]) stop()
   mountToken += 1
+  cancelFit()
+  window.clearTimeout(closeTimer)
+  api?.remove?.()
+  // GWT shares the first runtime iframe across applets.
+  document.querySelectorAll?.<HTMLIFrameElement | HTMLScriptElement>('iframe#web3d,script[src$=".cache.js"]').forEach(node => {
+    if (node instanceof HTMLIFrameElement ? node !== document.querySelector('#web3d') : node.src.startsWith(location.origin + '/')) node.remove()
+  })
   api = null
   activeAppName = ''
   activePerspective = ''
   slot?.remove()
   slot = null
+}
+
+export function exportPng(scale = 2) {
+  const png = api?.getPNGBase64?.(scale, true)
+  return png ? 'data:image/png;base64,' + png : ''
+}
+
+export function exportSvg() {
+  const target = api
+  return new Promise<string>((resolve, reject) => {
+    const fail = () => reject(new Error('当前画板无法导出矢量图，请使用 PNG'))
+    if (!target?.exportSVG) return fail()
+    const timer = window.setTimeout(fail, 8000)
+    target.exportSVG(svg => {
+      window.clearTimeout(timer)
+      if (svg) resolve(svg)
+      else fail()
+    })
+  })
+}
+
+export async function thumbnail() {
+  try {
+    if (!api?.getPNGBase64) return
+    if (!readNames().length) return ''
+    const image = new Image()
+    image.src = exportPng(.5)
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(320 / image.width, 200 / image.height)
+    canvas.width = Math.round(image.width * scale)
+    canvas.height = Math.round(image.height * scale)
+    const context = canvas.getContext('2d')!
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const data = canvas.toDataURL('image/webp', .72)
+    if (data.length <= 65536) return data
+  } catch { /* A missing preview must never prevent a session save. */ }
 }
 
 export function captureBoard(): string | null {
@@ -141,6 +194,8 @@ export function restoreBoard(xml: string) {
   restoring = true
   try {
     api.setXML(xml)
+    closeDrawer()
+    scheduleFit()
     api.setErrorDialogsActive(false)
     if (activePerspective) api.setPerspective?.(activePerspective)
     if (isProbabilityBoard()) api.setRounding?.('5')
@@ -196,17 +251,33 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
   target.className = 'ggb-slot'
   target.style.width = '100%'
   target.style.height = '100%'
+  target.addEventListener?.('pointerdown', cancelFit, true)
+  target.addEventListener?.('wheel', cancelFit, true)
   host.appendChild(target)
   slot = target
 
+  if (document.head?.append && !document.querySelector('meta[name="web3d::gwt:property"]')) {
+    const base = document.createElement('meta')
+    base.name = 'web3d::gwt:property'
+    base.content = 'baseUrl=' + GEOGEBRA_CODEBASE
+    document.head.append(base)
+  }
   const script = loadScript()
   return new Promise((resolve, reject) => {
     let settled = false
     let timeout = 0
+    const onError = (event: ErrorEvent) => {
+      const url = event.target instanceof HTMLScriptElement ? event.target.src : event.filename
+      if (token === mountToken && /(?:no)?cache\.js|deployggb\.js/.test(url)) {
+        finish(() => reject(new Error('画板组件加载失败，请重新加载画板')))
+      }
+    }
+    window.addEventListener?.('error', onError, true)
     const finish = (callback: () => void) => {
       if (settled) return
       settled = true
       window.clearTimeout(timeout)
+      window.removeEventListener?.('error', onError, true)
       callback()
     }
     const start = () => {
@@ -264,7 +335,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
             activePerspective = options.perspective ?? ''
             api.setErrorDialogsActive(false)
             if (activePerspective) api.setPerspective?.(activePerspective)
-            else if (narrow && options.appName !== 'cas') api.setPerspective?.('-A')
+            else if (narrow && options.appName !== 'cas' && hostWidth >= 820) api.setPerspective?.('-A')
+            closeDrawer()
             if (isProbabilityBoard()) api.setRounding?.('5')
             if (typeof options.coordinateSystem === 'boolean') applyCoordinateSystem(loaded, options.coordinateSystem)
             finish(() => resolve())
@@ -277,7 +349,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
     }
 
     script
-      .then(() => start())
+      .then(start)
       .catch((reason: unknown) => {
         if (token !== mountToken) {
           finish(() => resolve())
@@ -289,9 +361,60 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
   })
 }
 
+let closeTimer: number
+let fitTimer: number
+
+function closeDrawer() {
+  window.clearTimeout(closeTimer)
+  if (!['geometry', 'graphing', '3d', 'cas'].includes(activeAppName)) return
+  closeTimer = window.setTimeout(() => {
+    const width = slot?.parentElement?.clientWidth
+    if (!width || width >= 820) return
+    const panel = slot?.querySelector<HTMLElement>('.toolbar')
+    if (!panel) return
+    const landscape = panel.closest('.landscape')
+    // Preserve the CAS input unless its side panel leaves less than 450px for drawing.
+    if (activeAppName === 'cas' && (!landscape || width - panel.clientWidth >= 450)) return
+    if ((landscape ? panel.clientWidth : panel.clientHeight) > 96) {
+      api?.setPerspective?.('-A')
+    }
+  }, 350)
+}
+
+export function fitBoard(paddingRatio = .1) {
+  if (!api || !readNames().length || isProbabilityBoard() || activeAppName === 'scientific') return
+  api.showAllObjects?.()
+  if (!api.getViewProperties || !api.setCoordSystem || activeAppName === '3d') return
+  // showAllObjects animates the viewport. Read the final bounds after it settles.
+  cancelFit()
+  const target = api
+  fitTimer = window.setTimeout(() => {
+    if (api !== target || !target.getViewProperties || !target.setCoordSystem) return
+    const { xMin, yMin, width, height, invXscale, invYscale } = JSON.parse(target.getViewProperties())
+    const w = width * invXscale
+    const h = height * invYscale
+    if (w > 0 && h > 0 && Number.isFinite(xMin + yMin + w + h)) {
+      target.setCoordSystem(xMin - w * paddingRatio, xMin + w * (1 + paddingRatio), yMin - h * paddingRatio, yMin + h * (1 + paddingRatio))
+    }
+  }, 220)
+}
+
+function cancelFit() {
+  window.clearTimeout(fitTimer)
+}
+
+export function scheduleFit() {
+  window.clearTimeout(fitTimer)
+  fitTimer = window.setTimeout(() => {
+    if (!slot?.matches?.(':active')) fitBoard()
+  }, 120)
+}
+
 export function resizeBoard(width: number, height: number) {
   if (!api || width < 10 || height < 10) return
   api.setSize(Math.floor(width), Math.floor(height))
+  closeDrawer()
+  scheduleFit()
 }
 
 export function resetBoard() {

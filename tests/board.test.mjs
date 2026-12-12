@@ -55,7 +55,7 @@ async function mount(perspective, appName = perspective ? 'classic' : 'geometry'
       setHTML5Codebase() {}
     },
   }
-  await board.mountBoard({ appendChild() {}, clientWidth: 800, clientHeight: 600 }, {
+  await board.mountBoard({ appendChild() {}, clientWidth: 900, clientHeight: 600 }, {
     ...modeDefinition(perspective ? 'probability' : appName).applet, appName, perspective,
   })
   return { fake, emit, listeners }
@@ -295,4 +295,17 @@ test('drawing controls use validated API calls, including on command replay', as
   fake.isAnimating = () => false
   assert.match(board.executeCommands(['StartAnimation(P,true)'], 'geometry').results[0].error, /动点/)
   assert.deepEqual(calls, [['setAnimating','P',true]])
+})
+
+test('fit skips empty boards and pads both axes after measuring the fitted view', async () => {
+  const { fake } = await mount()
+  let bounds
+  fake.getViewProperties = () => JSON.stringify({ xMin: 0, yMin: 0, width: 100, height: 50, invXscale: .1, invYscale: .1 })
+  fake.setCoordSystem = (...args) => { bounds = args }
+  board.fitBoard()
+  assert.equal(bounds, undefined)
+  fake.evalCommand('A=(0,0)')
+  board.fitBoard()
+  await new Promise(resolve => setTimeout(resolve, 250))
+  assert.deepEqual(bounds, [-1, 11, -.5, 5.5])
 })

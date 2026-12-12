@@ -163,6 +163,21 @@ test('real PocketBase account, email, session and usage integration', { timeout:
     await start()
     assert.equal((await api(path, { token: alice.token })).data.input, '新草稿')
   })
+  await t.test('sharing exposes only public fields and revokes previous links', async () => {
+    const endpoint = '/api/sessions/' + session.id + '/share'
+    assert.equal((await post(endpoint, { enabled: true }, bob.token)).status, 404)
+    const share = async enabled => (await post(endpoint, { enabled }, alice.token)).data.token
+    const first = await share(true)
+    assert.match(first, /^[a-zA-Z0-9]{48}$/)
+    const view = (await api('/api/share/' + first)).data
+    assert.deepEqual(Object.keys(view).sort(), ['angleUnit','messages','mode','name','report','updated'])
+    assert.match(view.report.boardXml, /geogebra/)
+    const second = await share(true)
+    assert.notEqual(first, second)
+    assert.equal((await api('/api/share/' + first)).status, 404)
+    await share(false)
+    assert.equal((await api('/api/share/' + second)).status, 404)
+  })
   await t.test('scientific sessions accept only known angle units and can open without one', async () => {
     const basePath = '/api/collections/sessions/records'
     const created = await post(basePath, { owner: alice.record.id, name: '三角函数', mode: 'scientific' }, alice.token)
@@ -197,6 +212,8 @@ test('real PocketBase account, email, session and usage integration', { timeout:
     assert.equal(summary.requests, 1)
     assert.equal(summary.tokens, 15)
     assert.equal(summary.sessions, 1)
+    assert.equal(summary.monthlyRequests, 1)
+    assert.match(summary.quotaResetAt, /-01T00:00:00[+]08:00$/)
     assert.equal(summary.gatewayMonth.tokens, 15)
     assert.equal((await api('/api/usage/summary', { token: bob.token })).data.requests, 0)
     assert.equal((await api('/api/usage/summary')).status, 401)

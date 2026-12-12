@@ -34,7 +34,7 @@ async function mockServices(page, authenticated = false) {
     : { page: 1, perPage: 100, totalItems: sampleSessions.length, totalPages: 1, items: sampleSessions } }))
   await page.route('**/deployggb.js', route => route.fulfill({ contentType: 'application/javascript', body: `window.GGBApplet=class {
     constructor(options){this.options=options;window.injectCount=(window.injectCount||0)+1} setHTML5Codebase(){}
-    inject(){this.options.appletOnLoad({setErrorDialogsActive(){},setSize(w,h){window.lastBoardSize=[w,h]},setAxesVisible(){},setGridVisible(){},getAllObjectNames(){return []},getXML(){return '<geogebra><construction/></geogebra>'},evalCommand(command){window.lastCommand=command;return true}})}
+    inject(){this.options.appletOnLoad({setXML(){},evalCommandCAS(){return "2"},setErrorDialogsActive(){},setSize(w,h){window.lastBoardSize=[w,h]},setAxesVisible(){},setGridVisible(){},getAllObjectNames(){return []},getXML(){return '<geogebra><construction/></geogebra>'},evalCommand(command){window.lastCommand=command;return true}})}
   }` }))
 }
 
@@ -141,7 +141,7 @@ test('desktop settings open separate pages and accept old section links', async 
   await nav.getByRole('link', { name: '账户安全' }).click()
   await expect(page).toHaveURL(/\/settings\/security$/)
   await expect(main.getByRole('heading', { name: '账户安全' })).toBeVisible()
-  const title = await main.getByRole('heading', { name: '设置', exact: true }).boundingBox()
+  const title = await main.getByRole('heading', { name: '账户设置', exact: true }).boundingBox()
   const profile = await main.getByRole('region', { name: '个人资料' }).boundingBox()
   expect(title.x + title.width).toBeLessThan(profile.x)
   await expect(main.getByRole('region', { name: '登录安全' }).getByRole('button', { name: '修改密码' })).toBeVisible()
@@ -212,6 +212,7 @@ test('model settings save the selection, show connection results, and collapse g
 
 test('a personal Claude provider can be discovered, selected and used to draw', async ({ page }) => {
   await mockServices(page, true)
+  await page.route('http://pb.test/api/collections/sessions/records', route => route.fulfill({ json: { id: 'saved', name: '画原点 A' } }))
   const id = 'privateclaude01'
   const key = 'test-key-for-personal-claude'
   const model = 'claude-fixture'
@@ -265,6 +266,7 @@ test('a personal Claude provider can be discovered, selected and used to draw', 
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.goto('/settings/models')
   const main = page.getByRole('main')
+  await main.locator('.advanced summary').click()
   await main.getByRole('button', { name: '添加供应商', exact: true }).click()
   await main.getByLabel('供应商预设').selectOption('Claude（Anthropic）')
   await expect(main.getByLabel('API 基础地址')).toHaveValue('https://api.anthropic.com/v1')
@@ -368,6 +370,7 @@ test('mobile custom providers can save a manual model when discovery is unavaila
   })
   await page.goto('/settings/models')
   const main = page.getByRole('main')
+  await main.locator('.advanced summary').click()
   await main.getByRole('button', { name: '添加供应商', exact: true }).click()
   await main.getByLabel('供应商名称').fill('自定义数学接口')
   await main.getByLabel('API 基础地址').fill('https://api.example.com/custom/v1')
@@ -439,7 +442,7 @@ test('public legal pages switch documents and follow chapter links', async ({ pa
   await expect(page).toHaveURL(/\/terms$/)
   await expect(main.getByRole('heading', { name: '用户协议' })).toBeVisible()
   await expect(contents.getByRole('link', { name: '联系与争议' })).toHaveAttribute('href', '#terms-contact')
-  await expect(main.locator('time')).toHaveAttribute('datetime', '2026-11-14')
+  await expect(main.locator('time')).toHaveAttribute('datetime', '2026-12-12')
   await expect(main.getByRole('link', { name: '数据管理' })).toHaveAttribute('href', '/settings/data')
   await expect(main.locator('.legal-contact a')).toHaveAttribute('href', 'mailto:2744363348@qq.com')
 })
@@ -451,6 +454,7 @@ for (const width of [1440, 768, 390, 320]) {
     await mockServices(page, true)
     await page.setViewportSize({ width, height: 960 })
     for (const route of ['/', '/dashboard', '/settings', '/settings/models', '/settings/security', '/settings/data', '/login', '/register', '/forgot', '/privacy', '/terms', '/missing-page']) {
+      if (route === '/login') await page.addInitScript(() => localStorage.removeItem('pocketbase_auth.active'))
       await page.goto(route)
       await expect(page.locator('main')).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
@@ -515,3 +519,23 @@ for (const width of [1440, 768, 390, 320]) {
     expect(errors).toEqual([])
   })
 }
+
+test('landing prompt follows the selected module into a trial and is consumed once', async ({ page }) => {
+  await mockServices(page)
+  await page.goto('/')
+  await page.locator('#landing-mode').selectOption('graphing')
+  await page.getByRole('textbox', { name: '今天想探索什么？' }).fill('画出 y=x²')
+  await page.locator('.landing-launch a').click()
+  await expect(page.locator('#math-prompt')).toHaveValue('画出 y=x²')
+  expect(await page.evaluate(() => sessionStorage.getItem('aiggb.landing-draft'))).toBeNull()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  for (let round = 0; round < 2; round++) {
+    for (const mode of ['3d', 'probability', 'scientific', 'graphing', 'cas', 'geometry']) {
+      await page.locator('.modes button').nth(['geometry','3d','probability','scientific','graphing','cas'].indexOf(mode)).click()
+      await expect(page.locator('.workbench')).toHaveAttribute('data-mode', mode)
+      await expect(page.locator('#composer-board-status')).toHaveCount(0)
+    }
+  }
+  expect(errors).toEqual([])
+})

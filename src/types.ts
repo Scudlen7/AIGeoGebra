@@ -32,6 +32,7 @@ export type ConstructionReport = {
 export type ChatTurn = {
   role: 'user' | 'assistant'
   content: string
+  image?: string
 }
 
 export type LlmStatus = {

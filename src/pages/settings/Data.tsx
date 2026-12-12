@@ -57,7 +57,7 @@ export function DataSettings() {
   return (
     <section aria-labelledby="data-settings-title">
       <header class="settings-section-head">
-        <h2 id="data-settings-title">数据管理</h2>
+        <h1 id="data-settings-title">数据管理</h1>
         <p>导出云端会话，或管理保存在此浏览器中的数据。</p>
       </header>
       <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>

@@ -108,6 +108,24 @@ function prepareBody(raw, modelId) {
   }
 }
 
+export function validImages(messages) {
+  if (!Array.isArray(messages)) return messages === undefined
+  let count = 0
+  for (const message of messages) {
+    if (!Array.isArray(message?.content)) continue
+    for (const part of message.content) {
+      if (part?.type !== 'image_url' && part?.type !== 'image') continue
+      if (message.role !== 'user' || ++count > 1) return false
+      const url = part.type === 'image_url' ? part.image_url?.url
+        : part.source?.type === 'base64' && part.source.media_type === 'image/jpeg'
+          ? 'data:image/jpeg;base64,' + part.source.data : ''
+      if (typeof url !== 'string' || url.length > 1600023 || (url.length - 23) % 4 ||
+          !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]*={0,2}$/.test(url)) return false
+    }
+  }
+  return true
+}
+
 export async function proxyLlm(request, env) {
   const url = new URL(request.url)
   if (request.method !== 'POST' || url.pathname !== '/llm/chat/completions' || url.search) {
@@ -117,7 +135,9 @@ export async function proxyLlm(request, env) {
   const rawBody = await request.text()
   let requested = ''
   try {
-    requested = String(JSON.parse(rawBody || '{}').model || '')
+    const body = JSON.parse(rawBody || '{}')
+    if (!validImages(body.messages)) return json({ error: '仅支持一张不超过 1.2 MB 的 JPEG 题图' }, 400)
+    requested = String(body.model || '')
   } catch {
     return json({ error: '请求格式不正确' }, 400)
   }

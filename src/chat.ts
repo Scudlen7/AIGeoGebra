@@ -44,9 +44,12 @@ export async function runTurn(options: {
       }).chatModel(modelId)
   options.signal.throwIfAborted()
 
-  let messages: ModelMessage[] = options.messages.map((message) => ({ ...message,
-    content: message.role === 'assistant' ? assistantText(message.content) : message.content,
-  }))
+  let messages: ModelMessage[] = options.messages.map(message => {
+    if (message.role === 'assistant') return { role: 'assistant', content: assistantText(message.content) }
+    return { role: 'user', content: message.image
+      ? [{ type: 'text', text: message.content }, { type: 'image', image: message.image }]
+      : message.content }
+  })
   let calls = 0
   let toolError = ''
   let latestReport: ConstructionReport | undefined

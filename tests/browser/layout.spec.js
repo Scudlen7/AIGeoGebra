@@ -16,6 +16,7 @@ for (const width of [1440, 1024, 390, 320]) {
       const data = route.request().postDataJSON()
       const perPage = Number(new URL(route.request().url()).searchParams.get('perPage')) || 1
       if (failSave && route.request().method() !== 'GET') return route.fulfill({ status: 503, json: { message: '云端暂时不可用，已保留本机待同步副本，请稍后重试同步' } })
+      if (route.request().url().includes('/records/session') && !data) return route.fulfill({ json: { id: 'session', name: '一个很长的数学会话名称用于验证标题截断和导航布局', mode: 'geometry', messages: [], input: '', report: null } })
       await route.fulfill({ json: route.request().method() === 'GET'
         ? { page: 1, perPage, totalItems: 1, totalPages: 1, items: [{ id: 'session', name: '一个很长的数学会话名称用于验证标题截断和导航布局', mode: 'geometry', messages: [], input: '', report: null }] }
         : { ...data, id: 'session' } })
@@ -24,7 +25,7 @@ for (const width of [1440, 1024, 390, 320]) {
       constructor(options){this.options=options} setHTML5Codebase(){}
       inject(){this.options.appletOnLoad({setErrorDialogsActive(){},setSize(w,h){window.lastBoardSize=[w,h]},setAxesVisible(){},setGridVisible(){},getAllObjectNames(){return []},getXML(){return '<geogebra><construction/></geogebra>'}})}
     }` }))
-    await page.goto('/workspace')
+    await page.goto('/workspace?session=session')
     await expect(page.locator('textarea')).toBeEnabled()
     await expect(page.locator('.session-name')).toBeVisible()
     if (width === 1440) await expect(page.locator('.sidebar-history a')).toBeVisible()

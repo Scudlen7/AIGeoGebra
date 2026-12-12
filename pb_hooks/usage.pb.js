@@ -54,9 +54,12 @@ routerAdd("GET", "/api/usage/summary", new Function("e", usageHelpers + `
   var auth = authOf(e)
   if (!auth || auth.collection().name !== "users") throw new UnauthorizedError("请先登录")
   var events = e.app.findRecordsByFilter("usage_events", "owner = {:owner}", "", 0, 0, { owner: auth.id })
-  var sessions = e.app.findRecordsByFilter("sessions", "owner = {:owner}", "", 0, 0, { owner: auth.id })
+  var sessions = e.app.countRecords("sessions", $dbx.exp("owner = {:owner}", { owner: auth.id }))
   var today = shanghaiDay(Date.now())
   var month = today.slice(0, 7)
+  var monthlyRequests = 0
+  var quota = Number($os.getenv("MONTHLY_REQUEST_QUOTA"))
+  var nextMonth = shiftDay(month + "-01", 32).slice(0, 7)
   var days = []
   var dayCounts = {}
   for (var offset = 6; offset >= 0; offset--) {
@@ -84,6 +87,7 @@ routerAdd("GET", "/api/usage/summary", new Function("e", usageHelpers + `
     modelMap[model].tokens += total
     var created = parseTime(event.get("created"))
     var createdDay = created ? shanghaiDay(created) : ""
+    if (createdDay.slice(0, 7) === month) monthlyRequests += 1
     if (dayCounts[createdDay] !== undefined) days[dayCounts[createdDay]].requests += 1
     if (event.get("gateway") === true && createdDay && createdDay.slice(0, 7) === month) {
       gatewayRequests += 1
@@ -101,7 +105,10 @@ routerAdd("GET", "/api/usage/summary", new Function("e", usageHelpers + `
   gatewayModels.sort(function(a, b) { return b.requests - a.requests })
   return e.json(200, {
     requests: requests,
-    sessions: sessions.length,
+    sessions: sessions,
+    monthlyRequests: monthlyRequests,
+    monthlyQuota: Number.isSafeInteger(quota) && quota > 0 ? quota : null,
+    quotaResetAt: nextMonth + "-01T00:00:00+08:00",
     tokens: tokens,
     days: days,
     models: models,

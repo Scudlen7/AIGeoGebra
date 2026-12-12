@@ -49,7 +49,7 @@
   margin-top:var(--s3);
   padding:var(--s4);
   border:1px solid color-mix(in srgb,var(--accent) 42%,var(--border));
-  border-radius:var(--r2);
+  border-radius:var(--r-input);
   background:var(--panel);
   text-align:start
 }
@@ -57,7 +57,16 @@
   font-size:16px;
   color:var(--muted)
 }
+.landing-launch textarea {
+  min-height:64px;
+  max-height:140px;
+  resize:none;
+  width:100%;
+  padding:var(--s2);
+  background:var(--surface)
+}
 .landing-launch-controls {
+  flex-wrap:wrap;
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -68,7 +77,7 @@
   max-width:100%;
   padding-inline:var(--s3);
   border-color:var(--border);
-  border-radius:9999px;
+  border-radius:var(--r-pill);
   font-size:14px
 }
 .landing-launch .btn {
@@ -96,7 +105,7 @@
   min-width:0;
   padding:var(--s4);
   border:1px solid var(--border);
-  border-radius:var(--r3);
+  border-radius:var(--r-card);
   background:var(--panel);
   box-shadow:var(--subtle-shadow)
 }
@@ -108,6 +117,7 @@
   line-height:20px
 }
 .module-card p {
+  text-wrap:balance;
   margin-top:var(--s1);
   color:var(--muted);
   font-size:14px;
@@ -117,7 +127,7 @@
   width:16px;
   height:16px;
   margin-top:2px;
-  transition:transform 160ms var(--curve)
+  transition:transform 200ms var(--curve)
 }
 .module-card>.icon:last-child {
   color:var(--muted)
@@ -128,7 +138,7 @@
 .landing-preview {
   margin-block:0;
   border:1px solid var(--border);
-  border-radius:var(--r3);
+  border-radius:var(--r-card);
   background:var(--panel);
   overflow:hidden
 }
@@ -232,4 +242,10 @@
   .landing-hero {
     padding-top:var(--s2)
   }
+}
+
+.angle-hint { color:var(--accent); transition:opacity 200ms var(--curve) }
+.angle-hint.tried { opacity:0 }
+@media(prefers-reduced-motion:reduce) {
+  .module-card:hover .icon,.module-card:focus-visible .icon { transform:none!important }
 }
