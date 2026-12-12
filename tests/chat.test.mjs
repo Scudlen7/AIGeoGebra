@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTs } from './load-ts.mjs'
 
-async function chatFixture(replies) {
-  const state = { requests: [], executions: [], texts: [], reports: [] }
+async function chatFixture(replies, { objects = [], prompt = '继续作图', previousResults } = {}) {
+  const state = { requests: [], executions: [], texts: [], reports: [], objects }
   globalThis.__chatFixture = state
   globalThis.window = { location: { origin: 'http://localhost' } }
   const original = globalThis.fetch
@@ -20,18 +20,37 @@ async function chatFixture(replies) {
   }
   const { runTurn } = await loadTs('src/chat.ts', { mocks: {
     './pb': 'export const authToken = () => ""',
-    './board': `export const listObjects = () => [{ name: 'A', type: 'point', definition: '(0,0)' }]
+    './board': `export const listObjects = () => globalThis.__chatFixture.objects
       export const executeCommands = commands => {
         globalThis.__chatFixture.executions.push(commands)
-        return { results: commands.map(command => ({ command, status: 'ok', labels: [], error: null })), objects: [], hint: '' }
+        return { results: commands.map(command => ({ command, status: 'ok', labels: [], error: null })), objects: listObjects(), hint: '' }
       }`,
   } })
   try {
-    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: '继续作图' }], signal: new AbortController().signal,
+    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: prompt }], previousResults, signal: new AbortController().signal,
       onText: text => state.texts.push(text), onReport: report => state.reports.push(report) })
     return state
   } finally { globalThis.fetch = original }
 }
+
+test('a large board prioritizes references and new objects on both model requests only', async () => {
+  const objects = Array.from({ length: 110 }, (_, i) => ({ name: 'P' + i, type: 'point', command: 'Intersect[d, e]', value: '(1.5, -0.5)' }))
+  const state = await chatFixture([{ commands: ['s=Segment(P1,P3)'] }, { text: '已完成。' }], {
+    objects, prompt: '继续作图，标出P1', previousResults: [{ command: 'ShowLabel(P7,true)', status: 'ok' }],
+  })
+  const system = state.requests[0].messages[0].content
+  assert.ok(system.includes('P1 | point | Intersect[d, e] = (1.5, -0.5)'))
+  assert.match(system, /严禁.*心算/)
+  assert.match(system, /P109 \|/)
+  assert.match(system, /P7 \|/)
+  assert.match(system, /30 个对象未列出/)
+  const data = JSON.parse(state.requests[1].messages.find(m => m.role === 'tool').content)
+  assert.equal(data.objects.length, 80)
+  for (const label of ['P1', 'P3', 'P109']) assert.ok(data.objects.some(o => o.name === label))
+  assert.equal(data.omitted, 30)
+  assert.equal(state.reports[0].objects.length, 110)
+  assert.equal(objects[0].name, 'P0')
+})
 
 test('the model can clarify a contradictory request without changing the board', async () => {
   const state = await chatFixture([{ text: '锐角三角形的外心在内部，请确认是否改为钝角三角形。' }])

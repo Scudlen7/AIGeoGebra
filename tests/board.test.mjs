@@ -235,3 +235,64 @@ test('CAS returns exact values and stops on an undefined result', async () => {
   assert.equal(report.results[0].value, '10/21')
   assert.deepEqual(report.objects.map(item => item.name), ['a'])
 })
+
+test('construction commands and evaluated values survive independently', async () => {
+  const { fake } = await mount()
+  fake.getObjectType = () => 'point'
+  fake.getCommandString = name => {
+    if (name === 'A') throw new Error('no definition')
+    return 'Midpoint[A, B]'
+  }
+  fake.getValueString = (name, localized) => localized !== false ? 'rounded' :
+    name === 'A' ? 'A = (0, 0)' : name === 'B' ? 'B = (3, -1)' : 'O = (1.5, -0.5)'
+  const report = board.executeCommands(['A=(0,0)', 'B=(3,-1)', 'O=Midpoint(A,B)'], 'geometry')
+  assert.equal(report.objects[0].value, '(0, 0)')
+  assert.equal(report.objects[2].command, 'Midpoint[A, B]')
+  assert.equal(report.objects[2].value, '(1.5, -0.5)')
+  assert.equal(report.results[2].value, '(1.5, -0.5)')
+})
+
+test('missing object arguments fail before evaluation without treating variables or text as references', async () => {
+  const { fake } = await mount()
+  fake.evalCommand('f=1')
+  const report = board.executeCommands(['P=Intersect(f,g)', 'Q=Point(g)'], 'graphing')
+  assert.match(report.results[0].error, /对象 g 还不存在/)
+  assert.equal(report.results[1].status, 'skipped')
+  assert.deepEqual(fake.getAllObjectNames(), ['f'])
+  assert.match(board.executeCommands(['l=Line(foo_1,bar2)'], 'geometry').results[0].error, /foo_1、bar2/)
+  assert.match(board.executeCommands(['P=Intersect(f,g,(0,0))'], 'graphing').results[0].error, /对象 g 还不存在/)
+  const valid = board.executeCommands(['a=sin(pi/2)', 'b=Sequence(i^2,i,1,4)', 't=Text("Intersect(f,g) 角(", (0,0))',
+    'd=Integral(f,x,0,1)', 'A=(0,0)', 'rings=Sequence(Circle(A,r),r,1,4)'], 'graphing')
+  assert.ok(valid.results.every(r => r.status === 'ok'), JSON.stringify(valid.results))
+})
+
+test('drawing controls use validated API calls, including on command replay', async () => {
+  const { fake } = await mount()
+  const calls = []
+  for (const name of ['setLineStyle', 'setLineThickness', 'setColor', 'setCaption', 'setLabelStyle', 'setLabelVisible', 'setAnimating', 'startAnimation']) {
+    fake[name] = (...args) => calls.push([name, ...args])
+  }
+  fake.evalCommand('s=1')
+  fake.evalCommand('P=1')
+  const commands = ['SetLineStyle(s,2)', 'SetColor(s,"#3366ff")', 'SetLineThickness(s,4)',
+    'SetCaption(s,"边长, %v")', 'ShowLabel(s,true)', 'StartAnimation(P,true)', 'StartAnimation(P,false)']
+  const report = board.restoreCommands(commands, '3d')
+  assert.ok(report.results.every(r => r.status === 'ok'), JSON.stringify(report.results))
+  assert.deepEqual(calls, [
+    ['setLineStyle','s',2], ['setColor','s',51,102,255], ['setLineThickness','s',4],
+    ['setCaption','s','边长, %v'], ['setLabelStyle','s',3], ['setLabelVisible','s',true],
+    ['setAnimating','P',true], ['startAnimation'], ['setAnimating','P',false],
+  ])
+  calls.length = 0
+  for (const invalid of ['SetLineStyle(s,5)', 'SetLineThickness(s,0)', 'SetColor(s,256,0,0)', 'SetColor(s,1,0)',
+    'SetCaption(s,123)', 'ShowLabel(s,yes)', 'StartAnimation(noSuchPoint,true)']) {
+    const result = board.executeCommands([invalid, 'A=(1,2)'], 'geometry')
+    assert.deepEqual(result.results.map(item => item.status), ['failed','skipped'])
+    assert.match(result.results[0].error, /对象|参数/)
+  }
+  assert.equal(board.executeCommands(['SetLineStyle(s,2)'], 'scientific').results[0].status, 'failed')
+  assert.deepEqual(calls, [])
+  fake.isAnimating = () => false
+  assert.match(board.executeCommands(['StartAnimation(P,true)'], 'geometry').results[0].error, /动点/)
+  assert.deepEqual(calls, [['setAnimating','P',true]])
+})

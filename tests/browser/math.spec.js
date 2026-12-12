@@ -24,6 +24,46 @@ for (const mode of Object.keys(labels)) {
       if (live) expect(model).toBeTruthy()
     })
     test.afterAll(async () => { await context?.close() })
+    if (mode === 'geometry') {
+      test('dynamic construction moves, measures and retains its teaching styles after restore', async () => {
+        const report = await page.evaluate(async () => {
+          const board = await import('/src/board.ts')
+          board.resetBoard()
+          return board.executeCommands([
+            'A=(0,0)', 'B=(3,4)', 's=Segment(A,B)', 'SetLineStyle(s,2)', 'SetLineThickness(s,6)',
+            'SetColor(s,"#3366FF")', 'SetCaption(s,"边长 = %v")', 'ShowLabel(s,true)',
+            'a=Slider(1,5,0.1)', 'c=Circle(A,a)', 'P=Point(c)', 'Q=Midpoint(A,P)', 'k=Locus(Q,P)',
+            't=Text("边长 = " + s,B)', 'u=Angle(P,A,B)', 'StartAnimation(P,true)',
+          ], 'geometry')
+        })
+        expect(report.results.filter(r => r.status !== 'ok')).toEqual([])
+        expect(report.objects.find(o => o.name === 's')).toMatchObject({ command: 'Segment[A, B]', value: '5' })
+        const angle = report.objects.find(o => o.name === 'u').value
+        expect(angle).toContain('°')
+        expect(parseFloat(angle)).toBeCloseTo(Math.atan2(4, 3) * 180 / Math.PI, 8)
+        await expect.poll(() => page.evaluate(() => Math.abs(window.__aiggb.getApi().getYcoord('P')))).toBeGreaterThan(0.01)
+        const restored = await page.evaluate(async () => {
+          const board = await import('/src/board.ts')
+          board.executeCommands(['StartAnimation(P,false)'], 'geometry')
+          const api = board.getApi()
+          const paused = !api.isAnimating('P')
+          const xml = board.captureBoard()
+          board.resetBoard()
+          board.restoreBoard(xml)
+          api.setValue('a', 4)
+          api.setCoords('B', 6, 8)
+          return {
+            paused, color: api.getColor('s'), style: api.getLineStyle('s'), width: api.getLineThickness('s'),
+            caption: api.getCaption('s'), label: api.getLabelVisible('s'), labelStyle: api.getLabelStyle('s'),
+            locus: api.getObjectType('k'), radius: Math.hypot(api.getXcoord('Q'), api.getYcoord('Q')),
+            text: board.listObjects().find(o => o.name === 't').value,
+          }
+        })
+        expect(restored.radius).toBeCloseTo(2)
+        expect(restored).toMatchObject({ paused: true, color: '#3366FF', style: 2, width: 6,
+          caption: '边长 = %v', label: true, labelStyle: 3, locus: 'locus', text: '边长 = 10' })
+      })
+    }
     for (const fixture of mathCases.filter(item => item.mode === mode)) {
       test(fixture.id + ': ' + fixture.prompt, async ({}, testInfo) => {
         test.setTimeout(180000)

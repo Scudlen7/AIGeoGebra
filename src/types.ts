@@ -11,7 +11,8 @@ export type CommandResult = {
 export type GgbObject = {
   name: string
   type: string
-  definition: string
+  command: string
+  value: string | null
 }
 
 export type CommandRound = {
