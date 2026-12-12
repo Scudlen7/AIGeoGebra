@@ -611,6 +611,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         model: model.id,
         connection: model.connection,
         messages: history,
+        previousResults: activeSession().report?.results,
         signal: requestController.signal,
         onText: (text) => {
           if (!isCurrent() || requestController.signal.aborted) return

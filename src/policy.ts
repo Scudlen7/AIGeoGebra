@@ -12,6 +12,19 @@ const threeDCommands = [
   'Cone',
   'Intersect',
   'Midpoint',
+  'Point',
+  'Slider',
+  'Text',
+  'Locus',
+  'Distance',
+  'Angle',
+  'Area',
+  'SetLineStyle',
+  'SetColor',
+  'SetLineThickness',
+  'SetCaption',
+  'ShowLabel',
+  'StartAnimation',
 ]
 
 const threeDCommandSet = new Set(threeDCommands)
@@ -78,6 +91,21 @@ function readCallArgument(expression: string, openIndex: number) {
     if (depth === 0) return expression.slice(openIndex, index)
   }
   return null
+}
+
+export function objectArguments(command: string) {
+  // Leave expressions with locally bound variables to GeoGebra.
+  if (/\b(?:Sequence|Zip|Curve|Surface)\s*\(/.test(command)) return []
+  const calls = /\b(?:Intersect|Line|Segment|Ray|Midpoint|Point|Circle|Polygon|Distance|Angle|Area|Locus|PerpendicularLine|PerpendicularBisector|ParallelLine|Tangent|Plane|Sphere|Prism|Pyramid|Cylinder|Cone)\s*\(/g
+  const labels: string[] = []
+  for (const match of command.matchAll(calls)) {
+    const args = readCallArgument(command, match.index + match[0].length)
+    if (!args) continue
+    for (const label of topLevelParts(args)) {
+      if (/^[a-z][a-zA-Z0-9_]*$/.test(label) && !/^(?:x|y|z|pi|e|true|false|[xyz]Axis)$/.test(label)) labels.push(label)
+    }
+  }
+  return labels
 }
 
 function angleProblem(expression: string, angleUnit: AngleUnit, known: Set<string>) {

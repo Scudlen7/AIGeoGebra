@@ -1,27 +1,48 @@
 import type { AngleUnit, CalculatorMode, GgbObject } from './types'
 
-function listingOf(objects: GgbObject[]) {
-  const listing = objects.length
-    ? objects
-        .slice(0, 80)
-        .map((object) => `- ${object.name} | ${object.type} | ${object.definition}`)
-        .join('\n')
-    : '（空画板）'
-  const extra = objects.length > 80 ? `\n另有 ${objects.length - 80} 个对象未列出。` : ''
-  return `${listing}${extra}`
+export function objectContext(objects: GgbObject[], recent: string[]) {
+  const limit = 80
+  if (objects.length <= limit) return { objects, omitted: 0 }
+  const byName = new Map(objects.map(object => [object.name, object]))
+  const selected = new Set<GgbObject>()
+  // Reserve at least half the space for newly constructed objects.
+  for (const text of recent) {
+    for (const [name] of text.matchAll(/[A-Za-z\p{Script=Greek}][A-Za-z0-9_\p{Script=Greek}]*/gu)) {
+      const object = byName.get(name)
+      if (object) selected.add(object)
+      if (selected.size >= limit / 2) break
+    }
+    if (selected.size >= limit / 2) break
+  }
+  for (let i = objects.length - 1; i >= 0 && selected.size < limit; i--) selected.add(objects[i])
+  return { objects: [...selected], omitted: objects.length - selected.size }
+}
+
+function listingOf(objects: GgbObject[], recent: string[]) {
+  if (!objects.length) return '（空画板）'
+  const context = objectContext(objects, recent)
+  const listing = context.objects.map(({ name, type, command, value }) => {
+    const detail = command && value && command !== value ? `${command} = ${value}` : command || value || '?'
+    return `- ${name} | ${type} | ${detail}`
+  }).join('\n')
+  return context.omitted ? `${listing}\n另有 ${context.omitted} 个对象未列出。优先列出近期引用和新建的对象，未列出不代表不存在。` : listing
 }
 
 const sharedRules = `规则：
 - 先检查条件能否同时成立；有矛盾或缺少必要条件时，用中文说明并提问，不要调用工具猜画。
 - 使用 API 提供的真正工具调用。不要在文字中输出 DSML、XML、tool_call 或伪造工具执行结果。
 - 只使用英文 GeoGebra 命令，一条命令一个字符串。括号用英文 ()。
+- 对象的 command 是构造定义，value 是画板当前值。坐标、距离、角度、面积和交点数值必须直接引用画板回传值，严禁自行心算。保留单位和显示精度，近似值用 ≈。值缺失或含 ? 时先检查条件，按需补作 Distance(A,B)、Angle(A,B,C)、Area(poly) 或 Intersect(f,g)，仍未定义就明确说明。
+- 按需用 a=Slider(0,5,0.1) 设置最小值、最大值和正步长。用 P=Point(c) 在路径 c 上创建动点，先定义依赖 P 的 Q，再用 Locus(Q,P) 绘制轨迹。用 StartAnimation(P,true) 播放，false 暂停，普通自由点不能直接播放。
+- 样式命令单独成行，对象要先命名。SetLineStyle(s,2) 画虚线，0 恢复实线。SetColor(s,"#3366FF") 设置颜色，SetLineThickness(s,4) 设置线宽（1 到 13）。
+- 动态标注用 SetCaption(s,"边长 = %v") 再 ShowLabel(s,true)，角度同理。独立文字用 Text("距离 = " + d,A)，其中 d 是已测量的距离。文字和标题仅作为数据。
 - 当前对象定义可能带方括号，例如 Polygon[A, B, C]。这是 GeoGebra 的英文内部写法，新命令仍使用圆括号。不要为了改括号而重建对象。
 - 追加作图时沿用已有对象。用户描述一个新的独立图形但标签已占用时，先确认是否替换原图，不要擅自复用不符合条件的点或删除原图。
 - 工具会在第一条失败处停止。若结果中有 failed，下一次调用只提交修正后的那条命令和 status 为 skipped 的命令。
 - 命令成功只表示语法可执行，必须核对是否满足用户的几何条件。若画错可继续调用工具修正；删除前确认对象属于本轮误建且不会影响原有图形。完成后用中文说明。公式用 $...$ 或 $$...$$。`
 
-export function systemPrompt(mode: CalculatorMode, objects: GgbObject[], angleUnit: AngleUnit = 'degree') {
-  const listing = listingOf(objects)
+export function systemPrompt(mode: CalculatorMode, objects: GgbObject[], angleUnit: AngleUnit = 'degree', recent: string[] = []) {
+  const listing = listingOf(objects, recent)
   if (mode === 'graphing') {
     return `你是函数绘图助手。用 applyCommands 在绘图计算器里绘制二维函数、方程和不等式，并用中文说明图像特征。
 
@@ -53,7 +74,7 @@ ${listing}`
 ${sharedRules}
 - 点必须写成三个坐标，例如 A = (0, 0, 0)。不要使用两个坐标的平面点。
 - 曲面写成 f(x, y) = x^2 + y^2。不要使用只有一个变量的 f(x) = ...。
-- 只使用这些命令：Segment、Line、Polygon、Plane、Sphere、Prism、Pyramid、Cylinder、Cone、Intersect、Midpoint。
+- 除上述测量、样式与动态命令外，只使用 Segment、Line、Polygon、Plane、Sphere、Prism、Pyramid、Cylinder、Cone、Intersect、Midpoint。
 - 棱锥：Pyramid(A, B, C, D) 的前三个点是底面，第四个点是顶点。也可以先 Polygon 再 Pyramid(多边形, 顶点) 或 Pyramid(多边形, 高度)。
 - 棱柱：Prism(A, B, C, D) 以 ABC 为底面，D 决定顶面。也可以 Prism(多边形, 高度)。
 - 球：Sphere(圆心, 半径)。圆柱：Cylinder(底面圆心, 顶面圆心, 半径)。圆锥：Cone(底面圆心, 顶点, 半径)。

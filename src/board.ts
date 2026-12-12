@@ -1,4 +1,4 @@
-import { commandProblem } from './policy'
+import { commandProblem, objectArguments } from './policy'
 import { probabilitySelection } from './probability'
 import type { AngleUnit, CalculatorMode, CommandResult, ConstructionReport, GgbObject } from './types'
 
@@ -14,8 +14,18 @@ type GgbApi = {
   getObjectName: (index: number) => string
   getObjectType: (name: string) => string
   getCommandString: (name: string, localized?: boolean) => string
-  getValueString: (name: string) => string
+  getValueString: (name: string, localized?: boolean) => string
   getValue?: (name: string) => number
+  setLineStyle: (name: string, style: number) => void
+  setLineThickness: (name: string, width: number) => void
+  setColor: (name: string, red: number, green: number, blue: number) => void
+  setCaption: (name: string, caption: string) => void
+  setLabelStyle: (name: string, style: number) => void
+  setLabelVisible: (name: string, visible: boolean) => void
+  setAnimating: (name: string, enabled: boolean) => void
+  isAnimating?: (name: string) => boolean
+  startAnimation: () => void
+  stopAnimation: () => void
   getVisible?: (name: string) => boolean
   reset: () => void
   setSize: (width: number, height: number) => void
@@ -392,18 +402,17 @@ export function listObjects(): GgbObject[] {
   return readNames().map((name) => {
     let type = 'object'
     let command = ''
-    let value = ''
     try {
       type = api!.getObjectType(name) || type
       command = api!.getCommandString(name, false) || ''
-      value = api!.getValueString(name) || ''
     } catch {
       // A few internal objects do not expose a definition.
     }
     return {
       name,
       type,
-      definition: ascii(command || value),
+      command: ascii(command),
+      value: resultValue(name),
     }
   })
 }
@@ -425,13 +434,13 @@ function diagnose(
   mode?: CalculatorMode,
   options?: { angleUnit?: AngleUnit; enforceAngle?: boolean },
 ): string | null {
-  const unquoted = command.replace(/"[^"]*"/g, '""')
+  const unquoted = command.replace(/"(?:\\.|[^"\\])*"/g, '""')
   if (/[\u3400-\u9fff]/.test(unquoted)) {
     return '命令里含有中文。GeoGebra 这里只接受英文命令名，例如 Segment、Midpoint、Intersect。'
   }
 
   let depth = 0
-  for (const character of command) {
+  for (const character of unquoted) {
     if (character === '(') depth += 1
     if (character === ')') depth -= 1
     if (depth < 0) return '括号不匹配。'
@@ -453,21 +462,80 @@ function diagnose(
     const label = match[0]
     if (label !== defined && !known.has(label) && !missing.includes(label)) missing.push(label)
   }
+  for (const label of objectArguments(unquoted)) {
+    if (!known.has(label) && !missing.includes(label)) missing.push(label)
+  }
   if (missing.length > 0) {
-    return `对象 ${missing.join('、')} 还不存在。请先创建这些点，或改用已经在画板上的标签。`
+    return `对象 ${missing.join('、')} 还不存在。请先创建这些对象，或改用已经在画板上的标签。`
   }
   return null
 }
 
 function resultValue(name: string) {
   try {
-    const raw = api?.getValueString(name) || ''
+    // The localized string rounds coordinates and measurements to the display precision.
+    const drawing = activeAppName === 'geometry' || activeAppName === 'graphing' || activeAppName === '3d'
+    const raw = (drawing ? api?.getValueString(name, false) : api?.getValueString(name)) || ''
     const label = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const value = raw.replace(new RegExp(`^${label}(?:\\([^)]*\\))?\\s*=\\s*`), '').trim()
-    return value || null
+    return ascii(value) || null
   } catch {
     return null
   }
+}
+
+function drawingControl(target: GgbApi, command: string, known: Set<string>): CommandResult | null {
+  const call = command.match(/^(SetLineStyle|SetLineThickness|SetColor|SetCaption|ShowLabel|StartAnimation)\s*\((.*)\)$/)
+  if (!call) return null
+  const [, action, args] = call
+  const fail = (error: string): CommandResult => ({ command, status: 'failed', labels: [], error })
+  const ok = (labels: string[]): CommandResult => ({ command, status: 'ok', labels, error: null })
+  if (action === 'StartAnimation' && /^(true|false)?$/.test(args.trim())) {
+    if (args.trim() === 'false') target.stopAnimation()
+    else target.startAnimation()
+    return ok([])
+  }
+
+  const match = args.trim().match(/^([\p{L}][\p{L}\d_]*)(?:\s*,\s*(.+))?$/u)
+  if (!match) return fail(`${action} 的第一个参数应为已有对象的名称。`)
+  const [, name, arg] = match
+  if (!known.has(name)) return fail(`对象 ${name} 还不存在。请先创建该对象。`)
+  switch (action) {
+    case 'SetLineStyle':
+      if (!/^[0-4]$/.test(arg)) return fail('线型参数应为 0 到 4 的整数，虚线用 2。')
+      target.setLineStyle(name, Number(arg))
+      break
+    case 'SetLineThickness':
+      if (!/^(-1|[1-9]|1[0-3])$/.test(arg)) return fail('线宽参数应为 1 到 13 的整数，恢复默认用 -1。')
+      target.setLineThickness(name, Number(arg))
+      break
+    case 'SetColor': {
+      const hex = arg?.match(/^"#([\da-f]{2})([\da-f]{2})([\da-f]{2})"$/i)
+      let rgb = hex ? hex.slice(1).map(n => parseInt(n, 16)) : arg?.split(',').map(s => /^\s*\d*\.?\d+\s*$/.test(s) ? Number(s) : NaN)
+      if (!hex && rgb?.every(n => n <= 1)) rgb = rgb.map(n => Math.round(n * 255))
+      if (rgb?.length !== 3 || !rgb.every(n => Number.isInteger(n) && n <= 255)) return fail('颜色参数请用 "#3366FF" 或三个 RGB 分量。')
+      target.setColor(name, rgb[0], rgb[1], rgb[2])
+      break
+    }
+    case 'SetCaption':
+      if (!/^"(?:\\.|[^"\\])*"$/.test(arg)) return fail('标题参数请使用双引号包围的文字。')
+      target.setCaption(name, JSON.parse(arg))
+      target.setLabelStyle(name, 3)
+      break
+    case 'ShowLabel':
+    case 'StartAnimation': {
+      if (arg !== undefined && arg !== 'true' && arg !== 'false') return fail(`${action} 的开关参数应为 true 或 false。`)
+      const enabled = arg !== 'false'
+      if (action === 'ShowLabel') target.setLabelVisible(name, enabled)
+      else {
+        target.setAnimating(name, enabled)
+        if (enabled && target.isAnimating?.(name) === false) return fail('该对象无法播放动画，请使用 Slider 滑块或 Point(路径) 创建的动点。')
+        if (enabled) target.startAnimation()
+      }
+      break
+    }
+  }
+  return ok([name])
 }
 
 function runOne(
@@ -482,9 +550,12 @@ function runOne(
   const problem = diagnose(command, known, mode, options)
   if (problem) return { command, status: 'failed', labels: [], error: problem }
 
-  const before = new Set(readNames())
   let accepted = false
   try {
+    if (mode !== 'cas' && mode !== 'scientific' && mode !== 'probability') {
+      const control = drawingControl(api, command, known)
+      if (control) return control
+    }
     api.setErrorDialogsActive(false)
     accepted = api.evalCommand(command) === true
   } catch (error) {
@@ -504,16 +575,14 @@ function runOne(
     }
   }
 
-  const labels = readNames().filter((name) => !before.has(name))
+  const labels = readNames().filter((name) => !known.has(name))
   const assigned = assignedLabel(command)
   const resultName = mode === 'cas' ? labels[0] ?? assigned : assigned
-  const value = (mode === 'scientific' || mode === 'probability' || mode === 'cas') && resultName ? resultValue(resultName) : null
+  const value = resultName ? resultValue(resultName) : null
   if (mode === 'cas' && (!value || value === '?')) {
     for (const label of labels) api.deleteObject?.(label)
     return { command, status: 'failed', labels: [], error: 'CAS 未返回有效结果，请检查算式或命令参数。' }
   }
-  if (assigned) known.add(assigned)
-  for (const label of labels) known.add(label)
   return {
     command,
     status: 'ok',
@@ -544,7 +613,6 @@ function runCommands(
   mode?: CalculatorMode,
   options?: { angleUnit?: AngleUnit; enforceAngle?: boolean },
 ): ConstructionReport {
-  const known = new Set(listObjects().map((object) => object.name))
   const results: CommandResult[] = []
   let failed = false
 
@@ -553,7 +621,7 @@ function runCommands(
       results.push({ command, status: 'skipped', labels: [], error: null })
       continue
     }
-    const result = runOne(command, known, mode, options)
+    const result = runOne(command, new Set(readNames()), mode, options)
     results.push(result)
     if (result.status === 'failed') failed = true
   }
@@ -570,7 +638,7 @@ function runCommands(
         ? '全部算式已成功。不要再调用工具。请用中文说明计算过程，并写出结果。'
         : mode === 'probability'
           ? '全部命令已成功。不要再调用工具。请用中文说明分布和概率，并写出结果。'
-          : '全部命令已成功。不要再调用工具。请用中文解释图形。',
+          : '请核对构造并引用画板的 value。缺少必要的测量值时先补充测量，再用中文解释图形。',
   }
 }
 

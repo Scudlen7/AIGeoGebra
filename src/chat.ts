@@ -3,7 +3,7 @@ import { stepCountIs, streamText, tool, type ModelMessage } from 'ai'
 import { z } from 'zod'
 import { executeCommands, listObjects } from './board'
 import { authToken } from './pb'
-import { systemPrompt } from './prompt'
+import { objectContext, systemPrompt } from './prompt'
 import { assistantText, toolMarkupStart } from './assistant-text'
 import type { PersonalConnection } from './providers'
 import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, LlmStatus } from './types'
@@ -20,6 +20,7 @@ export async function runTurn(options: {
   model: string
   connection?: PersonalConnection
   messages: ChatTurn[]
+  previousResults?: CommandResult[]
   onText: (text: string) => void
   onReport: (report: ConstructionReport) => void
   signal: AbortSignal
@@ -49,13 +50,15 @@ export async function runTurn(options: {
   let calls = 0
   let toolError = ''
   let latestReport: ConstructionReport | undefined
+  const recent = options.messages.slice(-3).reverse().map(message => message.content)
+  if (options.previousResults) recent.push(...options.previousResults.map(item => item.command).reverse())
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text = ''
     let invalidText = false
     const result = streamText({
       model,
       providerOptions: isClaude ? { anthropic: { thinking: { type: 'disabled' } } } : undefined,
-      system: systemPrompt(options.mode, listObjects(), options.angleUnit ?? 'degree'),
+      system: systemPrompt(options.mode, listObjects(), options.angleUnit ?? 'degree', recent),
       messages,
       abortSignal: options.signal,
       headers: token ? { 'X-PB-Token': token } : undefined,
@@ -90,7 +93,8 @@ export async function runTurn(options: {
             options.onReport(report)
             latestReport = report
             toolError = ''
-            return report
+            recent.unshift(...commands.slice().reverse())
+            return { ...report, ...objectContext(report.objects, recent) }
           },
         }),
       },
