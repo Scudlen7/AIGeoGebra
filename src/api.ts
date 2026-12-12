@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js'
 import { isCalculatorMode } from './modes'
 import { authUser, pb } from './pb'
 import type { PersonalConnection } from './providers'
@@ -20,6 +21,9 @@ export type GatewayModel = {
 
 export type UsageSummary = {
   requests: number
+  monthlyRequests: number
+  monthlyQuota: number | null
+  quotaResetAt: string
   sessions: number
   tokens: number
   days: Array<{ date: string; requests: number }>
@@ -47,11 +51,39 @@ export function blankCloud(mode: CalculatorMode): CloudSession {
   return { id: null, name: '', mode, messages: [], input: '', report: null }
 }
 
+const [sessionVersion, setSessionVersion] = createSignal(0)
+export { sessionVersion }
+export const sessionsChanged = () => setSessionVersion(value => value + 1)
+
+export function sessionTime(value?: string) {
+  if (!value) return ''
+  const date = new Date(value.replace(' ', 'T'))
+  if (!Number.isFinite(+date)) return ''
+  const minutes = Math.floor((Date.now() - +date) / 60000)
+  if (minutes >= 0 && minutes < 60) return minutes ? minutes + ' 分钟前' : '刚刚'
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export const topics = ['外接圆', '三角形', '圆锥曲线', '立体几何', '微积分', '概率检验', '函数', '方程']
+export function sessionTags(text: string, mode: CalculatorMode) {
+  return topics.filter(tag => text.includes(tag)
+    || (tag === '立体几何' && mode === '3d')
+    || (tag === '圆锥曲线' && /椭圆|抛物线|双曲线/.test(text))
+    || (tag === '微积分' && /求导|积分|导数|极限/.test(text)))
+}
+
 export function sessionTitle(text: string) {
   const trimmed = text.trim().replace(/\s+/g, ' ')
     .replace(/^(?:请)?(?:帮我|为我)?(?:画出|绘制|画|构造|创建|计算|求出)\s*(?:一个|一条|一下)?\s*/, '')
     .split(/[。！？\n]/)[0].trim()
   if (!trimmed) return '未命名会话'
+  const points = text.match(/[A-Z]\s*[(（][^()（）]{1,20}[)）]/g)
+  const topic = text.match(/外接圆|内切圆|中垂线|角平分线|中线|切线/)?.[0] ?? text.match(/三角形/)?.[0]
+  if (topic && points?.length) {
+    const shape = text.match(/三角形\s*([A-Z]{3})/)?.[1]
+    return [topic + ' ·', shape && '△' + shape, ...points.slice(0, 3)].filter(Boolean).join(' ').slice(0, 80)
+  }
   let name = ''
   let count = 0
   for (const char of trimmed) {
@@ -193,11 +225,11 @@ export async function loadCloudSession(id: string) {
 
 const sessionWrites = new Map<string, Promise<Record<string, unknown>>>()
 
-export async function saveCloudSession(slot: CloudSession, messages: ChatTurn[], report: ConstructionReport | null, owner = authUser()?.id) {
+export async function saveCloudSession(slot: CloudSession, messages: ChatTurn[], report: ConstructionReport | null, owner = authUser()?.id, thumbnail?: string) {
   const user = authUser()
   if (!user || user.id !== owner) throw new Error('登录账号已改变，请重新同步')
   const payload = {
-    messages, input: slot.input, report,
+    messages, input: slot.input, report, ...(thumbnail !== undefined ? { thumbnail } : {}),
     ...(slot.mode === 'scientific' && slot.angleUnit ? { angleUnit: slot.angleUnit } : {}),
   }
   const id = slot.id
@@ -205,7 +237,8 @@ export async function saveCloudSession(slot: CloudSession, messages: ChatTurn[],
     const first = messages.find((item) => item.role === 'user' && item.content.trim())
     if (!first) throw new Error('发送第一条消息后才会保存到历史会话')
     const name = slot.name.trim() || sessionTitle(first.content)
-    const created = await pb.collection('sessions').create({ ...payload, name, mode: slot.mode, owner: user.id })
+    const created = await pb.collection('sessions').create({ ...payload, name, tags: sessionTags(first.content, slot.mode), mode: slot.mode, owner: user.id })
+    sessionsChanged()
     return { id: created.id, name: String(created.name || name) }
   }
   const key = `${user.id}:${id}`
@@ -218,6 +251,7 @@ export async function saveCloudSession(slot: CloudSession, messages: ChatTurn[],
   sessionWrites.set(key, write)
   try {
     const updated = await write
+    sessionsChanged()
     return { id, name: String(updated.name || slot.name || '未命名会话') }
   } finally {
     if (sessionWrites.get(key) === write) sessionWrites.delete(key)

@@ -6,6 +6,19 @@ import { Icon } from './Icon'
 import { highlightObjects } from './board'
 import type { ChatTurn, CommandResult, CommandRound } from './types'
 
+const steps: Record<string, string> = {
+  Polygon: '绘制多边形', Circle: '作出圆', Segment: '连接两点', Line: '作直线', Intersect: '求交点',
+  Midpoint: '取中点', PerpendicularLine: '作垂线', SetLineStyle: '设置线型', SetColor: '设置颜色',
+  SetLineThickness: '设置线宽', Distance: '测量距离', Angle: '测量角度', Area: '测量面积',
+  Slider: '添加滑块', Solve: '解方程', Derivative: '求导', Integral: '积分', Point: '描点',
+}
+
+function describe(command: string) {
+  const expression = command.replace(/^\w+\s*=\s*/, '')
+  const action = expression.match(/^(\w+)\s*[(\[]/)?.[1]
+  return action && steps[action] || (/^\(.*,/.test(expression) ? '标出点' : '计算或构造对象')
+}
+
 const statusLabel = { ok: '已执行', failed: '失败', skipped: '未执行' }
 
 export function CommandLog(props: {
@@ -16,7 +29,7 @@ export function CommandLog(props: {
   preview: boolean
 }) {
   const viewport = createWindowSize()
-  const [regularOpen, setRegularOpen] = makePersisted<boolean, Signal<boolean>>(createSignal(true), { name: 'aiggb.commands' })
+  const [regularOpen, setRegularOpen] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.steps' })
   const [compactOpen, setCompactOpen] = createSignal(false)
   const compact = () => viewport.height <= 640
   const expanded = () => compact() ? compactOpen() : regularOpen()
@@ -46,9 +59,11 @@ export function CommandLog(props: {
     }
     onCleanup(clear)
     return (
-      <li class={item.status} onMouseEnter={preview} onMouseLeave={clear} onFocusIn={preview} onFocusOut={clear}>
+      <li class={item.status} onClick={event => {
+        if (window.matchMedia('(hover: none)').matches) event.currentTarget.querySelector('button')?.focus()
+      }} onMouseEnter={preview} onMouseLeave={clear} onFocusIn={preview} onFocusOut={clear}>
         <div>
-          <code>{item.command}</code>
+          <div><strong>{describe(item.command)}</strong><code>{item.command}</code></div>
           <span class="row-end">
             <span>{statusLabel[item.status]}</span>
             <button type="button" class="btn ghost copy" onClick={() => void copy(item)}>
@@ -66,7 +81,7 @@ export function CommandLog(props: {
     <div class="log">
       <button class="log-head" type="button" aria-expanded={expanded() && props.rounds.length > 0}
         disabled={!props.rounds.length} onClick={() => compact() ? setCompactOpen(!compactOpen()) : setRegularOpen(!regularOpen())}>
-        <Icon name="commands" />{props.label}记录
+        <Icon name="commands" />{props.label === '算式' ? '计算步骤' : '作图步骤'}
         <span>{props.objectCount} 个对象</span>
         <Show when={props.rounds.length}><Icon name="caret-down" /></Show>
       </button>

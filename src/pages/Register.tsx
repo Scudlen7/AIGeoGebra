@@ -1,11 +1,11 @@
-import { A, useNavigate, useSearchParams } from '@solidjs/router'
+import { AuthField, validateFields } from '../AuthField'
+import { A, useSearchParams } from '@solidjs/router'
 import { createSignal, onCleanup } from 'solid-js'
 import { AuthLayout } from '../AuthLayout'
 import { postAuth, readableError, retryAfterOf, safeRedirect } from '../api'
 import { startAuthSession } from '../pb'
 
 export function Register() {
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const [name, setName] = createSignal('')
   const [email, setEmail] = createSignal('')
@@ -13,6 +13,7 @@ export function Register() {
   const [password, setPassword] = createSignal('')
   const [passwordConfirm, setPasswordConfirm] = createSignal('')
   const [agree, setAgree] = createSignal(false)
+  const [submitted, setSubmitted] = createSignal(false)
   const [error, setError] = createSignal('')
   const [wait, setWait] = createSignal(0)
   const [busy, setBusy] = createSignal(false)
@@ -36,7 +37,8 @@ export function Register() {
   async function sendCode() {
     setError('')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email().trim())) {
-      setError('请输入正确的邮箱地址')
+      document.getElementById('auth-email')?.focus()
+      document.getElementById('auth-email')?.blur()
       return
     }
     try {
@@ -52,22 +54,7 @@ export function Register() {
   async function submit(event: Event) {
     event.preventDefault()
     setError('')
-    if ([...name().trim()].length < 2) {
-      setError('昵称至少 2 个字符')
-      return
-    }
-    if (password().length < 8) {
-      setError('密码至少 8 位')
-      return
-    }
-    if (password() !== passwordConfirm()) {
-      setError('两次输入的密码不一致')
-      return
-    }
-    if (!/^\d{4}$/.test(code().trim())) {
-      setError('请输入 4 位验证码')
-      return
-    }
+    if (!validateFields(event, setSubmitted)) return
     if (!agree()) {
       setError('请先阅读并同意用户协议与隐私政策')
       return
@@ -82,7 +69,6 @@ export function Register() {
         passwordConfirm: passwordConfirm(),
       })
       startAuthSession(String(data.token || ''), data.record as never)
-      navigate(safeRedirect(params.redirect), { replace: true })
     } catch (reason) {
       setError(readableError(reason, '注册失败'))
       setBusy(false)
@@ -91,32 +77,16 @@ export function Register() {
 
   return (
     <AuthLayout showcase title="创建账户" description="验证邮箱后进入个人工作台。" alternate={{ href: params.redirect ? `/login?redirect=${encodeURIComponent(safeRedirect(params.redirect))}` : '/login', label: '登录', prompt: '已有账户？' }}>
-      <form class="stack-form" onSubmit={(event) => void submit(event)}>
-        <label>
-          昵称
-          <input value={name()} autocomplete="nickname" minLength={2} onInput={(event) => setName(event.currentTarget.value)} />
-        </label>
-        <label>
-          邮箱
-          <input type="email" autocomplete="username" placeholder="you@example.com" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
-        </label>
-        <div class="form-field">
-          <label for="register-code">验证码</label>
-          <div class="code-row">
-            <input id="register-code" inputMode="numeric" autocomplete="one-time-code" maxlength={4} value={code()} onInput={(event) => setCode(event.currentTarget.value)} />
-            <button class="btn ghost" type="button" disabled={wait() > 0} onClick={() => void sendCode()}>
-              {wait() > 0 ? `${wait()} 秒后重发` : '发送验证码'}
-            </button>
-          </div>
-        </div>
-        <label>
-          密码
-          <input type="password" autocomplete="new-password" value={password()} onInput={(event) => setPassword(event.currentTarget.value)} />
-        </label>
-        <label>
-          确认密码
-          <input type="password" autocomplete="new-password" value={passwordConfirm()} onInput={(event) => setPasswordConfirm(event.currentTarget.value)} />
-        </label>
+      <form noValidate class="stack-form" onSubmit={(event) => void submit(event)}>
+        <AuthField field="name" label="昵称" value={name()} change={setName} submitted={submitted()} />
+        <AuthField field="email" label="邮箱" value={email()} change={setEmail} submitted={submitted()} />
+        <AuthField field="code" label="验证码" value={code()} change={setCode} submitted={submitted()}>
+          <button class="btn ghost" type="button" disabled={wait() > 0} onClick={() => void sendCode()}>
+            {wait() > 0 ? `${wait()} 秒后重发` : '发送验证码'}
+          </button>
+        </AuthField>
+        <AuthField field="password" label="密码" value={password()} change={setPassword} submitted={submitted()} />
+        <AuthField field="confirm" label="确认密码" value={passwordConfirm()} change={setPasswordConfirm} submitted={submitted()} password={password()} />
         <label class="check">
           <input type="checkbox" checked={agree()} onChange={(event) => setAgree(event.currentTarget.checked)} />
           <span>我已阅读并同意 <A href="/terms">用户协议</A> 与 <A href="/privacy">隐私政策</A></span>

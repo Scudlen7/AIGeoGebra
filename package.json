@@ -28,6 +28,7 @@
     "marked": "^16.0.0",
     "marked-katex-extension": "^5.1.0",
     "pocketbase": "^0.28.1",
+    "qrcode-generator": "^2.0.4",
     "solid-js": "^1.9.0",
     "solid-transition-group": "^0.3.0",
     "zod": "^3.25.0"

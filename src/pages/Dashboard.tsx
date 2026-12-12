@@ -1,29 +1,22 @@
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { deferDelete, pendingDelete, toast } from '../Toast'
+import { createEffect, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { createConfirmation } from '../confirmation'
 import { Icon } from '../Icon'
-import { draftWorkspacePath, downloadJson, fetchSummary, readableError, sessionExport, workspacePath, type UsageSummary } from '../api'
+import { sessionVersion, sessionsChanged, sessionTime, sessionTags, topics, draftWorkspacePath, downloadJson, fetchSummary, readableError, sessionExport, workspacePath, type UsageSummary } from '../api'
 import { isCalculatorMode, modeDefinition, modeList } from '../modes'
 import { authUser, pb } from '../pb'
 import { fetchProviders } from '../providers'
 import { readPendingSession, writePendingCloud } from '../session'
 import type { CalculatorMode } from '../types'
 
-type SessionRecord = { id: string; name: string; mode: CalculatorMode; created?: string; updated?: string }
+type SessionRecord = { id: string; name: string; mode: CalculatorMode; thumbnail?: string; pinned?: boolean; tags?: string[]; created?: string; updated?: string }
 
-const sessionFields = 'id,name,mode,created,updated'
+const sessionFields = 'id,name,mode,created,updated,thumbnail,pinned,tags'
 const pageSize = 5
 const countFormat = new Intl.NumberFormat('zh-CN')
-const timeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' })
 const reminderDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
-
-function sessionTime(record: SessionRecord) {
-  const value = record.updated || record.created
-  if (!value) return undefined
-  const date = new Date(value.replace(' ', 'T'))
-  return Number.isNaN(date.getTime()) ? undefined : date
-}
 
 function UsageTrend(props: { usage: UsageSummary }) {
   const step = () => Math.max(1, Math.ceil(Math.max(...props.usage.days.map((day) => day.requests)) / 4))
@@ -33,6 +26,7 @@ function UsageTrend(props: { usage: UsageSummary }) {
       <Show when={props.usage.days.some((day) => day.requests > 0)} fallback={<p class="dashboard-empty dashboard-trend-state">近 7 天暂无请求记录。</p>}>
         <div>
           <p class="dashboard-period-total"><strong>{countFormat.format(props.usage.days.reduce((total, day) => total + day.requests, 0))}</strong> 次请求</p>
+          <small>（次）</small>
           <div class="dashboard-chart">
             <div class="dashboard-chart-axis" aria-hidden="true">
               <For each={[4, 3, 2, 1, 0]}>{(tick) => <span>{countFormat.format(tick * step())}</span>}</For>
@@ -43,7 +37,7 @@ function UsageTrend(props: { usage: UsageSummary }) {
                 return (
                   <li aria-label={label} title={label}>
                     <div class="dashboard-chart-track" aria-hidden="true">
-                      <span style={{ height: `${day.requests / (4 * step()) * 100}%` }} />
+                      <span style={{ height: `${day.requests / (4 * step()) * 100}%` }}><Show when={day.requests}><b>{day.requests}</b></Show></span>
                     </div>
                     <time dateTime={day.date} aria-hidden="true">{day.date.slice(5)}</time>
                   </li>
@@ -54,7 +48,8 @@ function UsageTrend(props: { usage: UsageSummary }) {
         </div>
       </Show>
       <details class="dashboard-model-usage">
-        <summary><span>按模型查看请求数</span> <small>累计</small></summary>
+        <summary>查看详细用量 · <span>按模型查看请求数</span> <small>累计</small></summary>
+        <p>Token 总量 {countFormat.format(props.usage.tokens)}</p>
         <Show when={props.usage.models.length > 0} fallback={<p class="empty">还没有请求记录。</p>}>
           <ul role="list">
             <For each={props.usage.models}>{(item) => <li><span>{item.model}</span><strong>{countFormat.format(item.requests)}</strong></li>}</For>
@@ -93,17 +88,24 @@ export function Dashboard() {
   let disposed = false
 
   const mode = () => isCalculatorMode(params.mode) ? params.mode : 'geometry'
+  const [wall, setWall] = createSignal(false)
+  const [tag, setTag] = createSignal('')
+  const all = () => !isCalculatorMode(params.mode)
+  const entries = () => sessions().filter(item => !pendingDelete(item.id))
   const history = createMemo(() => {
     const needle = query().trim().toLowerCase()
-    return sessions().filter((item) => item.mode === mode() && (item.name || '未命名会话').toLowerCase().includes(needle))
+    return entries().filter(item => (all() || item.mode === mode())
+      && (!tag() || (Array.isArray(item.tags) ? item.tags : sessionTags(item.name, item.mode)).includes(tag()))
+      && (item.name || '未命名会话').toLowerCase().includes(needle))
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   })
   const pageCount = () => Math.max(1, Math.ceil(history().length / pageSize))
   const currentPage = () => Math.min(page(), pageCount() - 1)
   const visibleSessions = () => history().slice(currentPage() * pageSize, (currentPage() + 1) * pageSize)
   const metrics = [
     { label: '累计请求数', icon: 'chat-circle-text', description: '全部数学模块', value: () => summary()?.requests },
-    { label: '云端会话', icon: 'squares-four', description: '已保存的历史会话', value: () => loading() || listError() ? summary()?.sessions : sessions().length },
-    { label: 'Token 总量', icon: 'function', description: '已记录的模型用量', value: () => summary()?.tokens },
+    { label: '云端会话', icon: 'squares-four', description: '已保存的历史会话', value: () => loading() || listError() ? summary()?.sessions : entries().length },
+    { label: '本月 AI 用量', icon: 'function', description: '每月 1 日重置', value: () => summary()?.monthlyRequests },
     { label: '近 7 天活跃天数', icon: 'chart-bell', description: '产生过模型请求的天数', value: () => summary()?.days.filter((day) => day.requests > 0).length },
   ]
 
@@ -131,7 +133,6 @@ export function Dashboard() {
   }
 
   onMount(async () => {
-    void loadSessions()
     void loadUsage()
     try {
       if (localStorage.getItem(reminderKey) === reminderDate.format()) return
@@ -180,6 +181,22 @@ export function Dashboard() {
     setActionError('')
   }
 
+  createEffect(() => {
+    sessionVersion()
+    void loadSessions()
+  })
+
+  async function pin(item: SessionRecord) {
+    setUpdating(true)
+    try {
+      await pb.collection('sessions').update(item.id, { pinned: !item.pinned })
+      sessionsChanged()
+      showPage(0)
+    } catch (reason) {
+      setActionError(readableError(reason, '收藏失败'))
+    } finally { setUpdating(false) }
+  }
+
   async function rename(event: Event, item: SessionRecord) {
     event.preventDefault()
     const title = draftName().trim()
@@ -192,28 +209,12 @@ export function Dashboard() {
       const pending = readPendingSession(owner, item.id)
       if (pending) writePendingCloud(owner, pending.mode, { ...pending, name: title })
       if (disposed) return
+      toast('已重命名为“' + title + '”')
+      sessionsChanged()
       setSessions((list) => [updated, ...list.filter((record) => record.id !== item.id)])
       showPage(0)
     } catch (reason) {
       if (!disposed) setActionError(readableError(reason, '重命名失败'))
-    } finally {
-      if (!disposed) setUpdating(false)
-    }
-  }
-
-  async function remove(item: SessionRecord) {
-    const owner = authUser()?.id
-    if (!owner || updating()) return
-    setUpdating(true)
-    setActionError('')
-    try {
-      await pb.collection('sessions').delete(item.id)
-      writePendingCloud(owner, item.mode, null, item.id)
-      if (disposed) return
-      setSessions((list) => list.filter((record) => record.id !== item.id))
-      showPage(currentPage())
-    } catch (reason) {
-      if (!disposed) setActionError(readableError(reason, '删除失败'))
     } finally {
       if (!disposed) setUpdating(false)
     }
@@ -253,6 +254,13 @@ export function Dashboard() {
               <header><span class="dashboard-metric-icon"><Icon name={metric.icon} /></span><h2>{metric.label}</h2></header>
               <div class="dashboard-metric-value">
                 <strong>{metric.value()?.toLocaleString('zh-CN') ?? '—'}</strong>
+                <Show when={metric.label === '本月 AI 用量'}>
+                  <Show when={summary()?.monthlyQuota}>{limit => <>
+                    <span> / {limit()} 次</span>
+                    <progress aria-label="月度用量" max={limit()} value={summary()?.monthlyRequests ?? 0} />
+                  </>}</Show>
+                  <small>{summary()?.quotaResetAt?.slice(0, 10)}</small>
+                </Show>
                 <p>{metric.description}</p>
               </div>
             </article>
@@ -281,27 +289,38 @@ export function Dashboard() {
               <Show when={!loading() && !listError()}><span>{countFormat.format(history().length)} 条</span></Show>
             </div>
             <div class="dashboard-history-tools">
+              <div class="wall-tools">
+                <button class="btn ghost" aria-pressed={wall()} onClick={() => setWall(!wall())}>{wall() ? '列表' : '缩略图墙'}</button>
+                <select aria-label="按题型筛选" value={tag()} onChange={event => { setTag(event.currentTarget.value); showPage(0) }}>
+                  <option value="">全部题型</option><For each={topics}>{topic => <option>{topic}</option>}</For>
+                </select>
+              </div>
               <nav class="dashboard-filters" aria-label="会话模块">
+                <button aria-pressed={all()} onClick={() => { setParams({ mode: undefined }); showPage(0) }}>全部</button>
                 <For each={modeList}>{(item) => (
-                  <button type="button" aria-pressed={item.id === mode()} onClick={() => {
+                  <button type="button" aria-pressed={!all() && item.id === mode()} onClick={() => {
                     setParams({ mode: item.id }, { replace: true })
                     showPage(0)
                   }}>{item.label}</button>
                 )}</For>
               </nav>
-              <input type="search" aria-label="搜索会话" placeholder="搜索会话名称" value={query()} onInput={(event) => {
-                setQuery(event.currentTarget.value)
-                showPage(0)
-              }} />
+              <div class="history-search">
+                <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+                <input type="search" aria-label="搜索会话" placeholder="搜索会话名称" value={query()} onInput={(event) => {
+                  setQuery(event.currentTarget.value)
+                  showPage(0)
+                }} />
+                <Show when={query()}><button aria-label="清除关键词" onClick={() => { setQuery(''); showPage(0) }}>×</button></Show>
+              </div>
             </div>
             <Show when={actionError()}><p class="banner" role="alert">{actionError()}</p></Show>
             <Show when={!loading()} fallback={<p class="dashboard-empty" role="status">正在读取你的会话…</p>}>
               <Show when={!listError()} fallback={<div class="dashboard-empty"><p role="alert">{listError()}</p><button class="btn ghost" type="button" onClick={() => void loadSessions()}>重新读取</button></div>}>
-                <Show when={visibleSessions().length > 0} fallback={<div class="dashboard-empty"><h3>{query().trim() ? '没有找到相关会话' : '这个模块还没有会话'}</h3><p>{query().trim() ? `当前只搜索${modeDefinition(mode()).label}会话。` : '新建会话，开始一次数学探索。'}</p></div>}>
+                <Show when={visibleSessions().length > 0} fallback={<div class="dashboard-empty"><h3>{query().trim() ? '没有找到相关会话' : '这个模块还没有会话'}</h3><p>{query().trim() ? (all() ? '全部' : modeDefinition(mode()).label) + ' · “' + query() + '”' : '新建会话，开始一次数学探索。'}</p><button class="btn ghost" onClick={() => { setQuery(''); setTag(''); setParams({ mode: undefined }); showPage(0) }}>清除搜索</button></div>}>
                   <div class="dashboard-session-head" aria-hidden="true">
                     <span>会话名称</span><span>数学模块</span><span>更新时间</span><span>操作</span>
                   </div>
-                  <ul class="session-list" role="list">
+                  <ul class="session-list" classList={{ wall: wall() }} role="list">
                     <For each={visibleSessions()}>{(item) => {
                       const name = () => item.name || '未命名会话'
                       const definition = modeDefinition(item.mode)
@@ -309,14 +328,17 @@ export function Dashboard() {
                         <li>
                           <div class="dashboard-session">
                             <div class="dashboard-session-info">
-                              <span class="dashboard-session-icon"><Icon name={definition.icon} /></span>
+                              <Show when={item.thumbnail} fallback={<span class="dashboard-session-icon"><Icon name={definition.icon} /></span>}>
+                                <img src={item.thumbnail} alt="" />
+                              </Show>
                               <strong title={name()}>{name()}</strong>
                             </div>
                             <span class="dashboard-session-mode">{definition.label}</span>
                             <span class="dashboard-session-updated">
-                              <Show when={sessionTime(item)} fallback="—">{(date) => <time dateTime={date().toISOString()}>{timeFormat.format(date())}</time>}</Show>
+                              <Show when={item.updated || item.created} fallback="—">{(date) => <time dateTime={new Date(date().replace(' ', 'T')).toISOString()}>{sessionTime(date())}</time>}</Show>
                             </span>
                             <div class="dashboard-session-controls">
+                              <button type="button" class="star" aria-label={'收藏置顶 ' + name()} aria-pressed={!!item.pinned} disabled={updating()} onClick={() => void pin(item)}>{item.pinned ? '★' : '☆'}</button>
                               <A class="dashboard-open-session" href={workspacePath(item.id)} aria-label={`打开 ${name()}`}>打开</A>
                               <button class="dashboard-session-menu" type="button" aria-label={`更多操作 ${name()}`} aria-expanded={expanded() === item.id}
                                 disabled={updating()} onClick={() => {
@@ -332,9 +354,9 @@ export function Dashboard() {
                               <button class="btn ghost" type="button" disabled={updating()} onClick={() => void exportSession(item)}>{updating() ? '处理中…' : '导出'}</button>
                               <button class="btn ghost dashboard-delete" type="button" disabled={updating()} onClick={() => deletion.ask({
                                 title: '删除云端会话？',
-                                description: `将永久删除「${name()}」的对话和画板，无法撤销。`,
+                                description: `删除「${name()}」后，5 秒内可以撤销。`,
                                 action: '确认删除',
-                                onConfirm: () => void remove(item),
+                                onConfirm: () => { deferDelete(item.id, item.mode); showPage(currentPage()) },
                               })}>删除</button>
                             </div>}>
                               <form class="dashboard-session-actions" onSubmit={(event) => void rename(event, item)}>

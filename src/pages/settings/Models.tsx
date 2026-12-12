@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, onMount } from 'solid-js'
 import { fetchGateway, fetchModels, fetchSummary, readableError, testModel, type GatewayModel, type PublicModel, type UsageSummary } from '../../api'
+import { createConfirmation } from '../../confirmation'
 import { ModelPicker } from '../../ModelPicker'
 import { authUser, pb } from '../../pb'
 import { fetchProviders, personalModels, preferredModel, removeProvider, testPersonalModel, type ModelProvider } from '../../providers'
@@ -12,6 +13,8 @@ function displayName(model: PublicModel) {
 }
 
 export function ModelSettings() {
+  const confirmation = createConfirmation()
+  const [advanced, setAdvanced] = createSignal(false)
   const [providers, setProviders] = createSignal<ModelProvider[]>([])
   const [platformModels, setPlatformModels] = createSignal<PublicModel[]>([])
   const [gateways, setGateways] = createSignal<GatewayModel[]>([])
@@ -84,7 +87,7 @@ export function ModelSettings() {
   }
 
   async function remove(provider: ModelProvider) {
-    if (removing() || !window.confirm(`移除「${provider.name}」和已保存的 API Key？`)) return
+    if (removing()) return
     setError('')
     setNotice('')
     setRemoving(provider.id)
@@ -106,7 +109,7 @@ export function ModelSettings() {
     <Show when={editing()} keyed fallback={
       <section aria-labelledby="model-settings-title">
         <header class="settings-section-head">
-          <h2 id="model-settings-title">模型偏好</h2>
+          <h1 id="model-settings-title">模型偏好</h1>
           <p>连接你的模型供应商，选择数学助手作图时使用的默认模型。</p>
         </header>
         <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
@@ -115,7 +118,7 @@ export function ModelSettings() {
           <div class="settings-row settings-default-model">
             <div>
               <h3 class="settings-row-title" id="settings-default-model">默认模型</h3>
-              <p id="settings-model-hint">新请求使用此模型。测试连接会发送一次简短请求。</p>
+              <p id="settings-model-hint">测试连接会发送一次简短请求。</p>
             </div>
             <div class="provider-default-controls">
               <ModelPicker models={models()} selected={selected()} disabled={!models().length || saving() || Boolean(removing())}
@@ -132,6 +135,8 @@ export function ModelSettings() {
             </Show>
           </div>
 
+          <details class="advanced" open={advanced()} onToggle={event => setAdvanced(event.currentTarget.open)}>
+            <summary>高级设置：自定义模型供应商（教师 / 管理员）</summary>
           <section class="settings-group" aria-labelledby="settings-providers-title">
             <header class="provider-heading">
               <h3 id="settings-providers-title">个人供应商</h3>
@@ -154,13 +159,18 @@ export function ModelSettings() {
                       <button class="btn ghost" type="button" disabled={Boolean(removing())} aria-label={`编辑 ${provider.name}`}
                         onClick={() => setEditing({ provider })}>编辑</button>
                       <button class="btn ghost" type="button" disabled={Boolean(removing())} aria-label={`移除 ${provider.name}`}
-                        onClick={() => void remove(provider)}>{removing() === provider.id ? '移除中…' : '移除'}</button>
+                        onClick={() => confirmation.ask({
+                          title: '移除供应商？', description: '将移除「' + provider.name + '」和已保存的 API Key。',
+                          action: '确认移除', onConfirm: () => void remove(provider),
+                        })}>{removing() === provider.id ? '移除中…' : '移除'}</button>
                     </div>
                   </li>
                 )}</For>
               </ul>
             </Show>
           </section>
+          </details>
+          {confirmation.dialog}
         </Show>
         <Show when={gateways().length}>
           <details class="settings-gateway">

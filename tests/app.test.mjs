@@ -31,6 +31,9 @@ const mocks = {
   `,
   './api': `
     const state = globalThis.__testState
+    export const downloadJson = () => {}
+    export const sessionExport = item => item
+    export const sessionsChanged = () => {}
     export const blankCloud = mode => ({ id: null, name: '', mode, messages: [], input: '', report: null })
     export const fetchModels = async () => [{ id: 'test', label: 'Test', gateway: false }]
     export const readableError = (error, fallback) => error?.message || fallback
@@ -63,6 +66,9 @@ const mocks = {
   './board': `
     const state = globalThis.__testState
     export const mountBoard = async (host, options) => { state.xml = ${JSON.stringify(emptyXml)}; state.mounts.push(options.appName) }
+    export const thumbnail = async () => undefined
+    export const exportPng = () => ''
+    export const exportSvg = () => ''
     export const fitBoard = () => {}
     export const scheduleFit = () => {}
     export const unmountBoard = () => { state.boardListeners.clear() }
@@ -210,6 +216,7 @@ test('full XML retains earlier turns, successful commands before correction, and
   second.onReport(report(['Midpoint(A,B)']))
   second.resolve('corrected')
   await waitFor(() => !document.querySelector('textarea').disabled)
+  document.querySelector(".log-head").click()
   const rounds = () => [...document.querySelectorAll('.log details')].map(node => node.textContent)
   assert.equal(rounds().length, 2)
   assert.match(rounds()[0], /第 2 轮.*Segment\(A,B\).*BadCommand.*失败.*Midpoint\(A,B\)/s)
@@ -250,6 +257,7 @@ test('failed cloud save survives mode switching and reload, then retry uploads t
   const reloaded = await mount({ user: { id: 'alice', name: 'Alice' }, storage })
   assert.equal(reloaded.xml, xml)
   assert.match(document.querySelector('.transcript').textContent, /draft answer/)
+  if (!document.querySelector('.log details')) document.querySelector('.log-head').click()
   assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
   reloaded.failSave = false
   button('重试同步').click()
@@ -313,6 +321,7 @@ test('Escape preserves a partial answer and the already executed construction', 
   const saved = JSON.parse(localStorage.getItem('aiggb.sessions')).geometry
   assert.equal(saved.report.boardXml, xml)
   assert.equal(saved.messages.at(-1).content, 'partial explanation')
+  if (!document.querySelector('.log details')) document.querySelector('.log-head').click()
   assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
 })
 

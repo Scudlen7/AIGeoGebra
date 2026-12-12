@@ -30,6 +30,8 @@ type GgbApi = {
   reset: () => void
   setSize: (width: number, height: number) => void
   refreshViews?: () => void
+  getPNGBase64?: (scale: number, transparent: boolean) => string
+  exportSVG?: (callback: (svg: string) => void) => void
   remove?: () => void
   undo?: () => void
   redo?: () => void
@@ -122,9 +124,10 @@ export function currentAppName() {
 export function unmountBoard() {
   for (const stop of [...boardListeners]) stop()
   mountToken += 1
-  window.clearTimeout(fitTimer)
+  cancelFit()
   window.clearTimeout(closeTimer)
   api?.remove?.()
+  // GWT shares the first runtime iframe across applets.
   document.querySelectorAll?.<HTMLIFrameElement | HTMLScriptElement>('iframe#web3d,script[src$=".cache.js"]').forEach(node => {
     if (node instanceof HTMLIFrameElement ? node !== document.querySelector('#web3d') : node.src.startsWith(location.origin + '/')) node.remove()
   })
@@ -133,6 +136,45 @@ export function unmountBoard() {
   activePerspective = ''
   slot?.remove()
   slot = null
+}
+
+export function exportPng(scale = 2) {
+  const png = api?.getPNGBase64?.(scale, true)
+  return png ? 'data:image/png;base64,' + png : ''
+}
+
+export function exportSvg() {
+  const target = api
+  return new Promise<string>((resolve, reject) => {
+    const fail = () => reject(new Error('当前画板无法导出矢量图，请使用 PNG'))
+    if (!target?.exportSVG) return fail()
+    const timer = window.setTimeout(fail, 8000)
+    target.exportSVG(svg => {
+      window.clearTimeout(timer)
+      if (svg) resolve(svg)
+      else fail()
+    })
+  })
+}
+
+export async function thumbnail() {
+  try {
+    if (!api?.getPNGBase64) return
+    if (!readNames().length) return ''
+    const image = new Image()
+    image.src = exportPng(.5)
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(320 / image.width, 200 / image.height)
+    canvas.width = Math.round(image.width * scale)
+    canvas.height = Math.round(image.height * scale)
+    const context = canvas.getContext('2d')!
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const data = canvas.toDataURL('image/webp', .72)
+    if (data.length <= 65536) return data
+  } catch { /* A missing preview must never prevent a session save. */ }
 }
 
 export function captureBoard(): string | null {
@@ -209,6 +251,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
   target.className = 'ggb-slot'
   target.style.width = '100%'
   target.style.height = '100%'
+  target.addEventListener?.('pointerdown', cancelFit, true)
+  target.addEventListener?.('wheel', cancelFit, true)
   host.appendChild(target)
   slot = target
 
@@ -324,9 +368,10 @@ function closeDrawer() {
   window.clearTimeout(closeTimer)
   if (!['geometry', 'graphing', '3d', 'cas'].includes(activeAppName)) return
   closeTimer = window.setTimeout(() => {
-    const panel = slot?.querySelector<HTMLElement>('.toolbar')
     const width = slot?.parentElement?.clientWidth
-    if (!panel || !width || width >= 820) return
+    if (!width || width >= 820) return
+    const panel = slot?.querySelector<HTMLElement>('.toolbar')
+    if (!panel) return
     const landscape = panel.closest('.landscape')
     // Preserve the CAS input unless its side panel leaves less than 450px for drawing.
     if (activeAppName === 'cas' && (!landscape || width - panel.clientWidth >= 450)) return
@@ -340,12 +385,22 @@ export function fitBoard(paddingRatio = .1) {
   if (!api || !readNames().length || isProbabilityBoard() || activeAppName === 'scientific') return
   api.showAllObjects?.()
   if (!api.getViewProperties || !api.setCoordSystem || activeAppName === '3d') return
-  const { xMin, yMin, width, height, invXscale, invYscale } = JSON.parse(api.getViewProperties())
-  const w = width * invXscale
-  const h = height * invYscale
-  if (w > 0 && h > 0 && Number.isFinite(xMin + yMin + w + h)) {
-    api.setCoordSystem(xMin - w * paddingRatio, xMin + w * (1 + paddingRatio), yMin - h * paddingRatio, yMin + h * (1 + paddingRatio))
-  }
+  // showAllObjects animates the viewport. Read the final bounds after it settles.
+  cancelFit()
+  const target = api
+  fitTimer = window.setTimeout(() => {
+    if (api !== target || !target.getViewProperties || !target.setCoordSystem) return
+    const { xMin, yMin, width, height, invXscale, invYscale } = JSON.parse(target.getViewProperties())
+    const w = width * invXscale
+    const h = height * invYscale
+    if (w > 0 && h > 0 && Number.isFinite(xMin + yMin + w + h)) {
+      target.setCoordSystem(xMin - w * paddingRatio, xMin + w * (1 + paddingRatio), yMin - h * paddingRatio, yMin + h * (1 + paddingRatio))
+    }
+  }, 220)
+}
+
+function cancelFit() {
+  window.clearTimeout(fitTimer)
 }
 
 export function scheduleFit() {

@@ -8,15 +8,16 @@ import { loggedIn } from '../pb'
 import type { CalculatorMode } from '../types'
 
 const modeIntro = {
-  geometry: { title: '平面几何', description: '构造点、线与圆，检验垂直、相切等位置关系。' },
-  '3d': { title: '空间几何', description: '建立曲面与立体模型，旋转考察空间中的点、线与面。' },
-  probability: { title: '概率分布', description: '计算分布的概率与分位数，观察概率区间。' },
-  scientific: { title: '科学计算', description: '计算根式、对数与三角函数，按需切换角度或弧度。' },
-  graphing: { title: '函数绘图', description: '绘制函数与方程的图像，比较曲线并确定交点。' },
-  cas: { title: '符号计算', description: '求方程的精确解，并进行化简、求导与积分。' },
+  geometry: { title: '平面几何', description: '构造点、线与圆，验证几何关系。' },
+  '3d': { title: '空间几何', description: '旋转立体图形，观察点、线与面。' },
+  probability: { title: '概率分布', description: '计算概率与分位数，观察分布区间。' },
+  scientific: { title: '科学计算', description: '计算根式、对数和三角函数。' },
+  graphing: { title: '函数绘图', description: '绘制函数图像，探索曲线交点。' },
+  cas: { title: '符号计算（CAS）', description: '求解方程，化简、求导与积分。' },
 }
 
 function CircleExample() {
+  const [tried, setTried] = createSignal(localStorage.getItem('aiggb.angle-tried') === '1')
   const [angle, setAngle] = createSignal(54)
   const center = { x: 280, y: 164 }
   const radius = 126
@@ -75,8 +76,15 @@ function CircleExample() {
       <div class="landing-plot-controls">
         <label for="landing-angle">调整圆心角 ∠BOP</label>
         <span class="landing-angle-value" aria-hidden="true">θ = {angle()}°</span>
-        <input id="landing-angle" type="range" min="15" max="165" value={angle()}
-          aria-valuetext={`${angle()} 度`} onInput={(event) => setAngle(event.currentTarget.valueAsNumber)} />
+        <input aria-label="调整圆心角 ∠BOP" id="landing-angle" type="range" min="15" max="165" value={angle()}
+          aria-valuetext={`${angle()} 度`} onInput={(event) => {
+            setAngle(event.currentTarget.valueAsNumber)
+            if (!tried()) {
+              setTried(true)
+              localStorage.setItem('aiggb.angle-tried', '1')
+            }
+          }} />
+        <small class="angle-hint" classList={{ tried: tried() }}>拖动 θ 试试</small>
       </div>
     </figure>
   )

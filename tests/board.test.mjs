@@ -55,7 +55,7 @@ async function mount(perspective, appName = perspective ? 'classic' : 'geometry'
       setHTML5Codebase() {}
     },
   }
-  await board.mountBoard({ appendChild() {}, clientWidth: 800, clientHeight: 600 }, {
+  await board.mountBoard({ appendChild() {}, clientWidth: 900, clientHeight: 600 }, {
     ...modeDefinition(perspective ? 'probability' : appName).applet, appName, perspective,
   })
   return { fake, emit, listeners }
@@ -306,5 +306,6 @@ test('fit skips empty boards and pads both axes after measuring the fitted view'
   assert.equal(bounds, undefined)
   fake.evalCommand('A=(0,0)')
   board.fitBoard()
+  await new Promise(resolve => setTimeout(resolve, 250))
   assert.deepEqual(bounds, [-1, 11, -.5, 5.5])
 })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTs } from './load-ts.mjs'
 
-async function chatFixture(replies, { objects = [], prompt = '继续作图', previousResults } = {}) {
+async function chatFixture(replies, { objects = [], prompt = '继续作图', image, previousResults } = {}) {
   const state = { requests: [], executions: [], texts: [], reports: [], objects }
   globalThis.__chatFixture = state
   globalThis.window = { location: { origin: 'http://localhost' } }
@@ -27,7 +27,7 @@ async function chatFixture(replies, { objects = [], prompt = '继续作图', pre
       }`,
   } })
   try {
-    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: prompt }], previousResults, signal: new AbortController().signal,
+    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: prompt, image }], previousResults, signal: new AbortController().signal,
       onText: text => state.texts.push(text), onReport: report => state.reports.push(report) })
     return state
   } finally { globalThis.fetch = original }
@@ -120,4 +120,11 @@ test('a canceled turn cannot execute a late model tool call on the board', async
   await assert.rejects(() => state.execute({ commands: ['A=(0,0)'] }), { name: 'AbortError' })
   assert.equal(state.executions, 0)
   delete globalThis.__chatTest
+})
+
+test('sends uploaded math images as inline model input', async () => {
+  const image = 'data:image/jpeg;base64,/9j/2Q=='
+  const state = await chatFixture([{ text: '画出圆。' }], { image })
+  const user = state.requests[0].messages.find(message => message.role === 'user')
+  assert.equal(user.content[1].image_url.url, image)
 })

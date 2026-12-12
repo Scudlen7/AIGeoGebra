@@ -116,3 +116,29 @@ for (const mode of Object.keys(labels)) {
     }
   })
 }
+
+test('real applets survive two full trial cycles and leave a usable drawing surface', async ({ page }) => {
+  test.skip(!enabled, 'Requires GeoGebra CDN')
+  test.setTimeout(240000)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const failures = []
+  page.on('response', response => {
+    if (response.status() === 404 && response.url().includes('.cache.js')) failures.push(response.url())
+  })
+  page.on('pageerror', error => failures.push(error.message))
+  await page.goto('/try?mode=geometry')
+  const ready = () => expect(page.locator('#composer-board-status')).toHaveCount(0, { timeout: 65000 })
+  await expect(page.locator('.modes')).toBeVisible()
+  await ready()
+  for (let i = 0; i < 2; i++) {
+    for (const mode of ['3d', 'probability', 'scientific', 'graphing', 'cas', 'geometry']) {
+      await page.locator('.modes').getByRole('button', { name: labels[mode], exact: true }).click()
+      await ready()
+      await expect(page.locator('#math-prompt')).toBeEnabled()
+      if (!['probability', 'scientific'].includes(mode)) {
+        await expect.poll(() => page.locator('.board-host canvas').evaluateAll(nodes => Math.max(...nodes.map(node => node.clientWidth)))).toBeGreaterThanOrEqual(450)
+      }
+    }
+  }
+  expect(failures).toEqual([])
+})

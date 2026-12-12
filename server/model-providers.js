@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
-import { forwardModelResponse, json } from '../functions/_lib/llm.js'
+import { forwardModelResponse, json, validImages } from '../functions/_lib/llm.js'
 import { ProviderError, providerBaseUrl, providerFetch } from './model-upstream.js'
 import { superuserToken, verifyUser } from '../functions/_lib/usage.js'
 
@@ -239,6 +239,7 @@ export async function providersRequest(request, env = {}, send = providerFetch) 
       if (!modelList(record.models).some((item) => item.id === body.model)) throw new ProviderError(404, '该模型未添加到此供应商')
       const config = connectionConfig(record)
       const endpoint = routes[config.protocol]
+      if (isTurn && !validImages(body.messages)) throw new ProviderError(400, '仅支持一张不超过 1.2 MB 的 JPEG 题图')
       if (isTurn && endpoint !== action) throw new ProviderError(400, '请求与供应商协议不匹配')
       const key = unseal(store.key, record)
       if (!isTurn) {

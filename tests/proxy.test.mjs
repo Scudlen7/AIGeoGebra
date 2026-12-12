@@ -141,3 +141,12 @@ test('non-streaming JSON responses retain their usage totals', async () => {
     assert.equal(events[0].completionTokens, 2)
   })
 })
+
+test('image input rejects remote URLs, invalid encodings and oversized attachments', async () => {
+  const { validImages } = await import('../functions/_lib/llm.js')
+  const message = url => [{ role: 'user', content: [{ type: 'image_url', image_url: { url } }] }]
+  assert.equal(validImages(message('https://example.com/image.png')), false)
+  assert.equal(validImages(message('data:image/jpeg;base64,abc!')), false)
+  assert.equal(validImages(message('data:image/jpeg;base64,/9j/' + 'A'.repeat(1600000))), false)
+  assert.equal(validImages(message('data:image/jpeg;base64,/9j/2Q==')), true)
+})

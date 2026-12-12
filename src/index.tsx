@@ -2,7 +2,9 @@
 import { Navigate, Route, Router, useLocation, useNavigate, useSearchParams } from '@solidjs/router'
 import { Show, Suspense, createMemo, createSignal, lazy, type ParentProps } from 'solid-js'
 import { render } from 'solid-js/web'
+import { finishDeletes, Toasts } from './Toast'
 import { Forgot } from './pages/Forgot'
+import { Help } from './pages/Help'
 import { Home } from './pages/Home'
 import { Privacy, Terms } from './pages/Legal'
 import { Login } from './pages/Login'
@@ -15,7 +17,8 @@ import { SecuritySettings } from './pages/settings/Security'
 import { NotFound } from './pages/NotFound'
 import { authSessionEnd, authUser, initPb, loggedIn } from './pb'
 import { isCalculatorMode } from './modes'
-import { draftWorkspacePath, workspacePath } from './api'
+import { modeStorageKey } from './session'
+import { draftWorkspacePath, safeRedirect, workspacePath } from './api'
 import './styles.css'
 import './pages/home.css'
 import './workspace.css'
@@ -23,6 +26,7 @@ import './workspace.css'
 const root = document.getElementById('root')
 if (!root) throw new Error('缺少根节点')
 const mount: HTMLElement = root
+const Shared = lazy(() => import('./pages/Shared').then(({ Shared }) => ({ default: Shared })))
 const App = lazy(() => import('./App').then(({ App }) => ({ default: App })))
 
 const [configState, setConfigState] = createSignal<'loading' | 'ready' | 'error'>('loading')
@@ -60,6 +64,17 @@ function RequireAccount(props: ParentProps) {
   )
 }
 
+function AuthPage(props: ParentProps) {
+  const [params] = useSearchParams()
+  return <AccountService><Show when={!loggedIn()} fallback={<Navigate href={safeRedirect(params.redirect)} />}>{props.children}</Show></AccountService>
+}
+
+function freshDraft() {
+  let last
+  try { last = JSON.parse(localStorage.getItem(modeStorageKey) || 'null') } catch { /* Ignore malformed preferences. */ }
+  return draftWorkspacePath(isCalculatorMode(last) ? last : 'geometry')
+}
+
 function Workspace() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -74,7 +89,7 @@ function Workspace() {
   return (
     <RequireAccount>
       <Suspense fallback={<main class="page" role="status">正在打开作图工作区…</main>}>
-        <Show when={workspaceKey()} keyed fallback={<App />}>
+        <Show when={workspaceKey()} keyed fallback={<Navigate href={freshDraft} />}>
           {(_key) => {
             const sessionId = typeof params.session === 'string' ? params.session : undefined
             const draftId = typeof params.draft === 'string' ? params.draft : undefined
@@ -124,6 +139,7 @@ async function loadConfig() {
     if (import.meta.env.PROD && !relative && /^(?:localhost\.?|127\.|\[::1\])/i.test(url.hostname)) throw new Error('无效的账户服务地址')
     if (url.username || url.password || url.search || url.hash) throw new Error('无效的账户服务地址')
     initPb(url.href.replace(/\/$/, ''))
+    await finishDeletes()
     setConfigState('ready')
   } catch {
     setConfigState('error')
@@ -136,13 +152,15 @@ function boot() {
   } catch { /* The default theme works without storage. */ }
   render(
     () => (
-      <Router>
+      <><Toasts /><Router>
         <Route path="/" component={Home} />
+        <Route path="/help" component={Help} />
+        <Route path="/share/:token" component={() => <AccountService><Suspense><Shared /></Suspense></AccountService>} />
         <Route path="/try" component={Trial} />
         <Route path="/workspace" component={Workspace} />
-        <Route path="/login" component={() => <AccountService><Login /></AccountService>} />
-        <Route path="/register" component={() => <AccountService><Register /></AccountService>} />
-        <Route path="/forgot" component={() => <AccountService><Forgot /></AccountService>} />
+        <Route path="/login" component={() => <AuthPage><Login /></AuthPage>} />
+        <Route path="/register" component={() => <AuthPage><Register /></AuthPage>} />
+        <Route path="/forgot" component={() => <AuthPage><Forgot /></AuthPage>} />
         <Route path="/terms" component={Terms} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/dashboard" component={() => <RequireAccount><Dashboard /></RequireAccount>} />
@@ -153,7 +171,7 @@ function boot() {
           <Route path="/data" component={DataSettings} />
         </Route>
         <Route path="*404" component={NotFound} />
-      </Router>
+      </Router></>
     ),
     mount,
   )

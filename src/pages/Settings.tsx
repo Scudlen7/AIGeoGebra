@@ -39,7 +39,7 @@ export function Settings(props: ParentProps) {
       <AccountBar />
       <main id="main-content" class="settings-page" data-overview={location.pathname.replace(/\/$/, '') === '/settings'}>
         <div class="settings-rail">
-          <h1>设置</h1>
+          <Show when={location.pathname.replace(/\/$/, '') === '/settings'} fallback={<h2>账户设置</h2>}><h1>账户设置</h1></Show>
           <nav class="settings-nav" aria-label="设置分类">
             <For each={groups}>{(group) => (
               <div class="settings-nav-group" role="group" aria-label={group.label}>

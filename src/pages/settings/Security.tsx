@@ -149,7 +149,7 @@ export function SecuritySettings() {
   return (
     <section aria-labelledby="security-settings-title">
       <header class="settings-section-head">
-        <h2 id="security-settings-title">账户安全</h2>
+        <h1 id="security-settings-title">账户安全</h1>
         <p>管理个人资料、登录邮箱和密码。</p>
       </header>
       <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>

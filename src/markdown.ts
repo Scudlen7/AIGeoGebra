@@ -13,7 +13,7 @@ marked.use(
 
 export function renderMarkdown(source: string) {
   const html = marked.parse(source, { async: false })
-  return DOMPurify.sanitize(html)
+  return DOMPurify.sanitize(html).replace(/(<\/span>)([，。；、！？])/g, '$1\u2060$2')
 }
 
 if (import.meta.env.DEV) {

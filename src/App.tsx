@@ -4,13 +4,16 @@ import { createResizeObserver } from '@solid-primitives/resize-observer'
 import { throttle } from '@solid-primitives/scheduled'
 import { makePersisted } from '@solid-primitives/storage'
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Signal } from 'solid-js'
+import { QuestionTools, compressQuestion } from './QuestionTools'
+import { toast } from './Toast'
+import { Share } from './Share'
 import { AccountBar } from './AccountBar'
 import { CommandLog } from './CommandLog'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { ModelPicker } from './ModelPicker'
-import { blankCloud, fetchModels, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
-import { captureBoard, fitBoard, scheduleFit, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
+import { sessionsChanged, downloadJson, sessionExport, blankCloud, fetchModels, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
+import { exportPng, exportSvg, thumbnail, captureBoard, fitBoard, scheduleFit, highlightObjects, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
 import { hasFailure, runTurn } from './chat'
 import { createConfirmation } from './confirmation'
 import { renderMarkdown } from './markdown'
@@ -88,6 +91,13 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [retryModes, setRetryModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
   const [syncing, setSyncing] = createSignal(false)
   const [focused, setFocused] = createSignal(false)
+  const [image, setImage] = createSignal('')
+  const [compressing, setCompressing] = createSignal(false)
+  const [editingName, setEditingName] = createSignal(false)
+  const [sharing, setSharing] = createSignal(false)
+  const [presentation, setPresentation] = createSignal(false)
+  const [guide, setGuide] = createSignal(-1)
+  const steps = ['在下方输入中文数学题。', '在画板上拖动对象，或选择工具手动描点。', '用适配调整视野，导出讲义或分享只读链接。']
   const [keyboard, setKeyboard] = createSignal(false)
   const [softCanvas, setSoftCanvas] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.soft-canvas' })
   const [frame, setFrame] = createSignal<HTMLDivElement>()
@@ -140,6 +150,15 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   })
   const hasGraphics = () => Boolean(current().applet?.showToolBar)
 
+  function drawingAt(index: number) {
+    const turn = messagesFor(activeMode()).slice(0, index).filter(message => message.role === 'user').length
+    const round = rounds().find(item => !item.archived && (item.turn === turn || (!item.turn && index === messagesFor(activeMode()).length - 1)))
+    const commands = round?.batches.flat().filter(item => item.status === 'ok')
+    return commands?.length ? commands : undefined
+  }
+
+  let highlightTimer: number
+  onCleanup(() => window.clearTimeout(highlightTimer))
   const requestModel = () => preferredModel(models(), authUser()?.model)
   const canUseModel = () => Boolean(requestModel()) && !savingModel()
 
@@ -150,7 +169,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   createResizeObserver(() => [transcript, messagesEl], () => {
     if (!transcript.clientHeight) return
     lastBottom = transcript.scrollHeight - transcript.clientHeight
-    if (followMessages) transcript.scrollTop = lastBottom
+    if (followMessages) transcript.scrollTop = messagesFor(activeMode()).length ? lastBottom : 0
   })
   createAutofocus(() => (boardReady() ? inputEl : undefined))
   createShortcut(['Escape'], () => {
@@ -251,7 +270,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     saving.set(target, revision)
     setSyncing(true)
     try {
-      const saved = await saveCloudSession(slot, slot.messages, slot.report, owner)
+      const preview = target === loadedMode && !leaving && slot.report ? await thumbnail() : undefined
+      if (owner !== ownerId()) return
+      const saved = await saveCloudSession(slot, slot.messages, slot.report, owner, preview)
       if (owner !== ownerId() || generation !== cloudGeneration) {
         if (!slot.id && props.draftId) {
           const recovered = { ...(readDraft(owner, props.draftId) ?? slot), ...saved }
@@ -365,7 +386,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   }
 
   async function switchMode(next: CalculatorMode) {
-    if (next === activeMode() || running()) return
+    if (running() || (next === activeMode() && !props.onModeChange)) return
     if (props.onModeChange) {
       props.onModeChange(next)
       return
@@ -388,6 +409,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     setSyncNote({ ok: false, text: '' })
     followMessages = true
     setRunning(false)
+    setImage('')
     setMode(next)
     props.onTrialModeChange?.(next)
     setWorkspaceReady(false)
@@ -448,7 +470,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         if (saved?.path === location.pathname + location.search && !props.sessionId) {
           sessionStorage.removeItem(key)
           if (typeof saved.prompt === 'string' && saved.prompt.trim()) {
-            if (!owner) setMode(saved.mode)
+            if (!owner && isCalculatorMode(saved.mode)) setMode(saved.mode)
             setInput(saved.prompt)
             inputEl?.focus()
           }
@@ -497,6 +519,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   }
 
   onMount(() => {
+    if (loggedIn() && !localStorage.getItem('aiggb.onboarded')) {
+      setGuide(0)
+      localStorage.setItem('aiggb.onboarded', '1')
+    }
     authSeen = pb.authStore.isValid ? pb.authStore.record?.id || '' : ''
     const stop = pb.authStore.onChange(() => {
       const next = pb.authStore.isValid ? pb.authStore.record?.id || '' : ''
@@ -573,6 +599,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       const timeline = rounds().map(round => ({ ...round, archived: true }))
       patchWorkspace(id, { report: { results: [], hint: '', objects: [], timeline } })
     } else {
+      setImage('')
       patchWorkspace(id, emptySession())
       followMessages = true
     }
@@ -607,11 +634,23 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     inputEl?.focus()
   }
 
+  async function attach(file: File) {
+    if (compressing() || running()) return
+    const generation = loadGeneration
+    setCompressing(true)
+    try {
+      const data = await compressQuestion(file)
+      if (generation === loadGeneration) { setImage(data); setError('') }
+    } catch { setError('无法读取图片，请换用清晰的 PNG、JPEG 或 WebP 题图。') }
+    finally { setCompressing(false) }
+  }
+
   async function submit() {
-    const text = activeSession().input.trim()
+    const picture = image()
+    const text = activeSession().input.trim() || (picture ? '请识别图片中的数学题，列出条件并解答，按需作图。' : '')
     const id = activeMode()
     const model = requestModel()
-    if (!text || running() || !boardReady() || !model || savingModel() || !modeDefinition(id).ready) return
+    if (!text || compressing() || running() || !boardReady() || !model || savingModel() || !modeDefinition(id).ready) return
     captureWorkspace()
     controller?.abort()
     const requestController = new AbortController()
@@ -638,7 +677,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         angleUnit: turnUnit,
         model: model.id,
         connection: model.connection,
-        messages: history,
+        messages: picture ? [...history.slice(0, -1), { role: 'user', content: text, image: picture }] : history,
         previousResults: activeSession().report?.results,
         signal: requestController.signal,
         onText: (text) => {
@@ -662,10 +701,14 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       ]
       patchWorkspace(id, { messages: finalMessages, input: '' })
       scheduleFit()
+      setImage('')
       completed = true
     } catch (reason) {
       if (!isCurrent()) return
-      if (!requestController.signal.aborted) setError(reason instanceof Error ? reason.message : '模型请求失败')
+      if (!requestController.signal.aborted) {
+        const message = reason instanceof Error ? reason.message : '模型请求失败'
+        setError(picture ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
+      }
     } finally {
       if (isCurrent()) {
         renderDraft.clear()
@@ -715,16 +758,89 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     event.preventDefault()
   }
 
+  function finishGuide() {
+    setGuide(-1)
+  }
+
+  async function rename(value: string) {
+    const name = value.trim()
+    const session = activeSession()
+    const mode = activeMode()
+    if (!name || name === shownName()) { setEditingName(false); return }
+    try {
+      if (session.id) await pb.collection('sessions').update(session.id, { name })
+      setCloudSlots(slots => ({ ...slots, [mode]: { ...slots[mode], name } }))
+      persistPending(mode)
+      sessionsChanged()
+      setEditingName(false)
+      toast('已重命名为“' + name + '”')
+    } catch (error) { toast(readableError(error, '重命名失败')) }
+  }
+
+  async function saveFile(format: string) {
+    const name = shownName()
+    try {
+      captureWorkspace()
+      if (format === 'JSON') return downloadJson(name + '.json', sessionExport({ ...activeSession() }))
+      const link = document.createElement('a')
+      link.download = name + '.' + format.toLowerCase()
+      if (format === 'SVG') {
+        link.href = URL.createObjectURL(new Blob([await exportSvg()], { type: 'image/svg+xml' }))
+        link.click()
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        return
+      }
+      const png = exportPng()
+      if (!png && format === 'PNG') throw new Error('此画板没有可导出的图像')
+      if (format === 'PNG') { link.href = png; link.click(); return }
+      const sheet = document.createElement('section')
+      sheet.className = 'handout'
+      const title = document.createElement('h1')
+      title.textContent = name
+      sheet.append(title)
+      messagesEl.querySelectorAll('article').forEach(item => sheet.append(item.cloneNode(true)))
+      if (png) {
+        const image = new Image()
+        image.src = png
+        await image.decode()
+        sheet.append(image)
+      }
+      document.body.append(sheet)
+      try { window.print() } finally { sheet.remove() }
+    } catch (error) { toast(readableError(error, '导出失败，请重试')) }
+  }
+
+  const exportButtons = () => <For each={['PNG', 'SVG', 'PDF', 'JSON']}>{(format, index) =>
+    <button type="button" disabled={!boardReady() || running()} onClick={() => void saveFile(format)}>
+      导出{['图片', '矢量图', '讲义', '会话数据'][index()]} ({format})
+    </button>}</For>
+  const shareButton = () => <button type="button" class="btn ghost" onClick={() => {
+    if (activeSession().id) setSharing(true)
+    else toast('请先登录并发送第一条消息，保存会话后即可分享')
+  }}>分享</button>
+
   const emptyConversation = () => workspaceReady() && messagesFor(activeMode()).length === 0 && !running() && !draft()
   const showExamples = () => emptyConversation() && !activeSession().id && !activeSession().input.trim()
 
   return (
-    <div class="shell workbench" classList={{ 'board-focused': focused() }} data-mode={activeMode()}>
+    <div class="shell workbench" data-presentation={presentation()} classList={{ 'board-focused': focused() }} data-mode={activeMode()}>
       <AccountBar workbenchMode={activeMode()} sessionId={activeSession().id}>
         <div class="workspace-head">
           <div class="workspace-identity">
             <Show when={loggedIn()} fallback={<h1>{current().title}</h1>}>
-              <h1 class="session-name" title={shownName()}><span class="visually-hidden">当前会话 </span>{shownName()}</h1>
+              <Show when={!editingName()} fallback={
+                <input aria-label="会话名称" maxlength={80} value={shownName()} ref={el => queueMicrotask(() => el.select())}
+                  onKeyDown={event => {
+                    if (event.isComposing) return
+                    if (event.key === 'Escape') { event.stopPropagation(); setEditingName(false) }
+                    if (event.key === 'Enter') void rename(event.currentTarget.value)
+                  }} />
+              }>
+                <div class="session-title">
+                  <h1 class="session-name" title={shownName()} onDblClick={() => setEditingName(true)}><span class="visually-hidden">当前会话 </span>{shownName()}</h1>
+                  <button type="button" aria-label="重命名会话" disabled={syncing() || running()} onClick={() => setEditingName(true)}>✎</button>
+                </div>
+              </Show>
             </Show>
             <Show when={syncNote().text}>
               <p class="sync-note" title={syncNote().text} classList={{ ok: syncNote().ok, bad: !syncNote().ok }}>{syncNote().text}</p>
@@ -735,25 +851,33 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               </button>
             </Show>
           </div>
-          <Show when={props.onModeChange} fallback={
+          <div class="file-actions wide-only">
+            <MenuButton class="exports" label="导出" trigger={<>导出 <Icon name="caret-down" /></>}>{exportButtons()}</MenuButton>
+            {shareButton()}
+          </div>
+          <Show when={!props.onModeChange}>
             <nav class="modes" aria-label="计算器模式">
               <For each={modeList}>{(item) => (
                 <button type="button" classList={{ active: activeMode() === item.id }} aria-pressed={activeMode() === item.id}
                   disabled={running()} onClick={() => void switchMode(item.id)}>{item.label}</button>
               )}</For>
             </nav>
-          }>
-            <nav class="session-modes" aria-label="会话模块">
-              <span class="mode-badge"><Icon name={current().icon} />{current().label}</span>
-              <MenuButton class="new-module" label="新建其他模块会话" disabled={running() || !workspaceReady()}
-                trigger={<><span aria-hidden="true">＋</span><span>新建会话</span><Icon name="caret-down" /></>}>
-                <p>新建其他模块会话</p>
-                <For each={modeList.filter(item => item.id !== activeMode())}>{(item) => (
-                  <button type="button" onClick={() => void switchMode(item.id)}><Icon name={item.icon} />{item.label}</button>
-                )}</For>
-              </MenuButton>
-            </nav>
           </Show>
+          <nav class="session-modes" classList={{ 'guest-actions': !props.onModeChange }} aria-label="会话模块">
+              <span class="mode-badge"><Icon name={current().icon} />{activeMode() === 'cas' ? '符号计算（CAS）' : current().label}</span>
+              <MenuButton class="new-module" label={loggedIn() ? '＋ 新建与更多' : '更多操作'} disabled={running() || !workspaceReady()}
+                trigger={<><span aria-hidden="true">＋</span><span class="wide-only">新建</span><span class="small-only">更多</span><Icon name="caret-down" /></>}>
+                <p>{loggedIn() ? '新建会话' : '切换模块'}</p>
+                <For each={modeList}>{(item) => (
+                  <button type="button" onClick={() => void switchMode(item.id)}><Icon name={item.icon} />{item.id === 'cas' ? '符号计算（CAS）' : item.label}
+                    <Show when={activeMode() === item.id}><small class="settings-badge">当前</small></Show></button>
+                )}</For>
+                <div class="small-only">
+                  {exportButtons()}{shareButton()}
+                  <a href="/settings/models">模型偏好</a>
+                </div>
+              </MenuButton>
+          </nav>
         </div>
       </AccountBar>
 
@@ -766,22 +890,45 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         <section id="workspace-conversation" class="conversation" aria-labelledby="conversation-title">
           <h2 id="conversation-title" class="conversation-heading"><Icon name="chat-circle-text" />与数学助手对话</h2>
           <div class="conversation-content" classList={{ 'is-empty': emptyConversation() }}>
-            <Show when={emptyConversation()}>
-              <div class="welcome">
-                <h3>今天，想探索什么？</h3>
-                <p class="lede">{activeSession().id ? '在下方输入问题，继续使用当前会话。' : current().empty}</p>
-              </div>
-            </Show>
-
             <div class="transcript" ref={transcript} onScroll={() => {
               // A queued scroll event can run just after the next chunk changed the layout.
               if (transcript.clientHeight) followMessages = lastBottom - transcript.scrollTop <= 64
             }}>
+              <Show when={emptyConversation()}>
+                <div class="welcome">
+                  <h3>今天，想探索什么？</h3>
+                  <p class="lede">{activeSession().id ? '在下方输入问题，继续使用当前会话。' : current().empty}</p>
+                </div>
+              </Show>
+
+              <Show when={showExamples()}>
+                <div class="example-picker">
+                  <h3>试试示例问题</h3>
+                  <div class="examples">
+                    <For each={current().examples}>
+                      {(example) => <button type="button" title={example} onClick={() => fillExample(example)}><Icon name={current().icon} /><span>{example}</span></button>}
+                    </For>
+                  </div>
+                </div>
+              </Show>
               <div class="message-list" ref={messagesEl}>
-                <For each={messagesFor(activeMode())}>{(message) => (
+                <For each={messagesFor(activeMode())}>{(message, index) => (
                   <article class={message.role}>
                     <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
                       <AssistantReply text={assistantText(message.content)} />
+                      <Show when={drawingAt(index())}>{commands =>
+                        <div class="result-actions">
+                          <small>{activeMode() === 'probability' ? '分布与概率已更新' : ['scientific', 'cas'].includes(activeMode()) ? '计算已完成' : '图形已绘制'}</small>
+                          <button type="button" class="btn" disabled={!boardReady()} onClick={() => {
+                            setMobileView('board')
+                            refreshView()
+                            highlightObjects(commands().flatMap(item => item.labels ?? []))
+                            window.clearTimeout(highlightTimer)
+                            highlightTimer = window.setTimeout(() => highlightObjects([]), 1500)
+                          }}><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板 →</span></button>
+                          <button class="btn ghost" type="button" onClick={() => inputEl?.focus()}>继续修改</button>
+                        </div>}
+                      </Show>
                     </Show>
                   </article>
                 )}</For>
@@ -821,7 +968,20 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   <button class="btn ghost" type="button" onClick={retryBoard}>重新加载画板</button>
                 </Show>
               </Show>
+              <fieldset disabled={running() || !workspaceReady()} class="question-input">
+                <QuestionTools prompt={activeSession().input} fill={fillExample} attach={attach} error={setError} />
+              </fieldset>
+              <Show when={compressing()}>正在压缩图片…</Show>
+              <Show when={image()}>
+                <div class="attachment"><img src={image()} alt="题图预览" /><small>仅发给本轮模型，不保存原图</small>
+                  <button type="button" class="btn ghost" disabled={running()} onClick={() => setImage('')}>移除</button>
+                </div>
+              </Show>
               <textarea
+                onPaste={event => {
+                  const file = event.clipboardData?.files[0]
+                  if (file?.type.startsWith('image/')) { event.preventDefault(); void attach(file) }
+                }}
                 id="math-prompt"
                 ref={inputEl}
                 rows={2}
@@ -844,7 +1004,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 <Show when={running()} fallback={
                 <button
                   type="submit" class="btn composer-send" aria-label={current().submitLabel} title="Enter 发送，Shift + Enter 换行"
-                  disabled={running() || !boardReady() || !canUseModel() || !current().ready || !activeSession().input.trim()}
+                  disabled={running() || !boardReady() || !canUseModel() || !current().ready || compressing() || (!image() && !activeSession().input.trim())}
                 >
                   <Icon name="arrow-right" />
                 </button>
@@ -852,17 +1012,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   <button type="button" class="btn composer-stop" onClick={() => { controller?.abort(); renderDraft.clear(); setDraft(''); setRunning(false) }}>停止</button>
                 </Show>
               </div>
+              <p class="key-hint"><span class="wide-only">Enter 发送 · Shift+Enter 换行 · Esc 停止</span><span class="small-only">点击右侧按钮发送</span></p>
             </form>
-            <Show when={showExamples()}>
-              <div class="example-picker">
-                <h3>试试示例问题</h3>
-                <div class="examples">
-                  <For each={current().examples}>
-                    {(example) => <button type="button" onClick={() => fillExample(example)}><Icon name={current().icon} /><span>{example}</span></button>}
-                  </For>
-                </div>
-              </div>
-            </Show>
           </div>
         </section>
 
@@ -891,7 +1042,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
 
         <section class="stage" classList={{ 'soft-canvas': softCanvas() }} aria-labelledby="board-title">
           <div class="stage-tools">
-            <h2 id="board-title" class="stage-label"><Icon name={current().icon} />{current().label}画板</h2>
+            <h2 id="board-title" class="stage-label"><Icon name={current().icon} />GeoGebra 画板</h2>
             <Show when={activeMode() === 'geometry'}>
               <button
                 type="button"
@@ -924,7 +1075,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   scheduleSync()
                 }}
               >
-                {unit() === 'radian' ? '弧度' : '角度'}
+                {unit() === 'radian' ? '弧度制（rad）' : '角度制（°）'}
               </button>
             </Show>
             <Show when={hasGraphics()}>
@@ -938,14 +1089,16 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               onClick={toggleFocus}>
               <Icon name={focused() ? 'collapse' : 'expand'} /><span>{focused() ? '退出专注' : '专注'}</span>
             </button>
-            <MenuButton class="board-options" label="画板选项" trigger={<Icon name="more" />}>
+            <MenuButton class="board-options" label="画板选项" trigger={<><Icon name="more" /><span class="small-only">选项</span></>}>
               <button type="button" disabled={!boardReady()} aria-pressed={keyboard()} onClick={() => {
                 setKeyboard(!keyboard())
                 setKeyboardOnFocus(keyboard())
               }}>输入时显示软键盘</button>
+              <button type="button" aria-pressed={presentation()} onClick={() => setPresentation(!presentation())}>投屏大字号模式</button>
+
               <button type="button" class="night-option" aria-pressed={softCanvas()} onClick={() => setSoftCanvas(!softCanvas())}>夜间柔和画布</button>
-              <button type="button" disabled={running() || !boardReady()} onClick={() => requestClear('board')}>清空画板（保留对话）</button>
-              <button type="button" class="board-clear" disabled={running() || !boardReady()} onClick={() => requestClear('session')}>重置整个会话</button>
+              <button type="button" disabled={running() || !boardReady()} onClick={() => requestClear('board')}>清空画板<small>仅清除图形对象，保留对话与步骤记录</small></button>
+              <button type="button" class="board-clear" disabled={running() || !boardReady()} onClick={() => requestClear('session')}>重置会话<small>清空对话、草稿与画板图形，需二次确认</small></button>
             </MenuButton>
           </div>
           <div class="board-frame" ref={setFrame}>
@@ -974,6 +1127,14 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             objectCount={activeSession().report?.objects?.length ?? 0} preview={hasGraphics() && boardReady()} />
         </section>
       </main>
+      <Show when={guide() >= 0}>
+        <aside class="tour" aria-label="新手引导">
+          <p>{guide() + 1} / 3 · {steps[guide()]}</p>
+          <button class="btn ghost" onClick={finishGuide}>跳过</button>
+          <button class="btn" onClick={() => guide() === 2 ? finishGuide() : setGuide(guide() + 1)}>{guide() === 2 ? '完成' : '下一步'}</button>
+        </aside>
+      </Show>
+      <Show when={sharing() && activeSession().id}>{id => <Share id={id()} close={() => setSharing(false)} />}</Show>
       {confirmation.dialog}
       <footer class="workspace-footer"><span>{loggedIn() ? (activeSession().id ? '登录会话 · 自动保存到云端' : '本机草稿 · 发送消息后保存到云端') : '访客模式 · 会话保存在本机'}</span></footer>
     </div>

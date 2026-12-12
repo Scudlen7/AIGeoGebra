@@ -1,3 +1,4 @@
+import { AuthField, validateFields } from '../AuthField'
 import { A, useSearchParams } from '@solidjs/router'
 import { createSignal, onCleanup, Show } from 'solid-js'
 import { AuthLayout } from '../AuthLayout'
@@ -11,6 +12,7 @@ export function Forgot() {
   const [code, setCode] = createSignal('')
   const [password, setPassword] = createSignal('')
   const [passwordConfirm, setPasswordConfirm] = createSignal('')
+  const [submitted, setSubmitted] = createSignal(false)
   const [error, setError] = createSignal('')
   const [wait, setWait] = createSignal(0)
   const [busy, setBusy] = createSignal(false)
@@ -34,14 +36,12 @@ export function Forgot() {
   async function send(event: Event) {
     event.preventDefault()
     setError('')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email().trim())) {
-      setError('请输入正确的邮箱地址')
-      return
-    }
+    if (!validateFields(event, setSubmitted)) return
     setBusy(true)
     try {
       await postAuth('/api/auth/request-code', { email: email().trim().toLowerCase(), purpose: 'reset' })
       startWait(60)
+      setSubmitted(false)
       setStep(2)
     } catch (reason) {
       const retry = retryAfterOf(reason)
@@ -55,18 +55,7 @@ export function Forgot() {
   async function reset(event: Event) {
     event.preventDefault()
     setError('')
-    if (!/^\d{4}$/.test(code().trim())) {
-      setError('请输入 4 位验证码')
-      return
-    }
-    if (password().length < 8) {
-      setError('密码至少 8 位')
-      return
-    }
-    if (password() !== passwordConfirm()) {
-      setError('两次输入的密码不一致')
-      return
-    }
+    if (!validateFields(event, setSubmitted)) return
     setBusy(true)
     try {
       await postAuth('/api/auth/reset-password', {
@@ -91,31 +80,19 @@ export function Forgot() {
         <li aria-current={step() === 3 ? 'step' : undefined}>完成</li>
       </ol>
       <Show when={step() === 1}>
-        <form class="stack-form" onSubmit={(event) => void send(event)}>
-          <label>
-            邮箱
-            <input type="email" autocomplete="email" placeholder="you@example.com" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
-          </label>
+        <form noValidate class="stack-form" onSubmit={(event) => void send(event)}>
+          <AuthField field="email" label="邮箱" value={email()} change={setEmail} submitted={submitted()} />
           <button class="btn" type="submit" disabled={busy() || wait() > 0}>
             {wait() > 0 ? `${wait()} 秒后重发` : busy() ? '发送中…' : '发送验证码'}
           </button>
         </form>
       </Show>
       <Show when={step() === 2}>
-        <form class="stack-form" onSubmit={(event) => void reset(event)}>
+        <form noValidate class="stack-form" onSubmit={(event) => void reset(event)}>
           <p class="lede">验证码已发往 {email()}。如果这个邮箱没有注册，你不会收到邮件。</p>
-          <label>
-            验证码
-            <input inputMode="numeric" autocomplete="one-time-code" maxlength={4} value={code()} onInput={(event) => setCode(event.currentTarget.value)} />
-          </label>
-          <label>
-            新密码
-            <input type="password" autocomplete="new-password" value={password()} onInput={(event) => setPassword(event.currentTarget.value)} />
-          </label>
-          <label>
-            确认新密码
-            <input type="password" autocomplete="new-password" value={passwordConfirm()} onInput={(event) => setPasswordConfirm(event.currentTarget.value)} />
-          </label>
+          <AuthField field="code" label="验证码" value={code()} change={setCode} submitted={submitted()} />
+          <AuthField field="password" label="新密码" value={password()} change={setPassword} submitted={submitted()} />
+          <AuthField field="confirm" label="确认新密码" value={passwordConfirm()} change={setPasswordConfirm} submitted={submitted()} password={password()} />
           <button class="btn" type="submit" disabled={busy()}>{busy() ? '提交中…' : '重置密码'}</button>
           <button class="btn ghost" type="button" disabled={wait() > 0} onClick={(event) => void send(event)}>
             {wait() > 0 ? `${wait()} 秒后重发` : '重新发送'}

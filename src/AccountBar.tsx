@@ -72,7 +72,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
     <Show when={loggedIn()} fallback={<A href="/try" class="nav-item" activeClass="active" aria-label="体验画板" title="体验画板" onClick={close}><Icon name="squares-four" /><span>体验画板</span></A>}>
       <A href={props.workbenchMode ? `/dashboard?mode=${props.workbenchMode}` : '/dashboard'} class="nav-item" activeClass="active" aria-label="工作台" title="工作台" onClick={close}><Icon name="chat-circle-text" /><span>工作台</span></A>
       <A href="/workspace" class="nav-item" activeClass="active" aria-label="作图工作区" title="作图工作区" onClick={close}><Icon name="squares-four" /><span>作图工作区</span></A>
-      <A href="/settings" class="nav-item" activeClass="active" aria-label="偏好与账户" title="偏好与账户" onClick={close}><Icon name="gear-six" /><span>偏好与账户</span></A>
+      <A href="/settings" class="nav-item" activeClass="active" aria-label="账户设置" title="账户设置" onClick={close}><Icon name="gear-six" /><span>账户设置</span></A>
     </Show>
   </>
   const brand = () => <A class="brand" href="/" aria-label="AI GeoGebra 首页" onClick={close}><img src="/design/mark.svg" alt="" /><span>AI GeoGebra</span></A>
@@ -83,7 +83,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <Show when={!mobile() && hasSessions()}>
         <SessionSidebar mode={props.workbenchMode!} sessionId={props.sessionId} enabled={!collapsed()} />
       </Show>
-      <div class="sidebar-bottom"><div class="rule" /><A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录以保存云端会话'}><span class="avatar">{String(authUser()?.name || '访').slice(0, 1)}</span><span>{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录以保存云端会话'}</small></span></A><div class="legal-links"><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A></div></div>
+      <div class="sidebar-bottom"><div class="rule" /><A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录以保存云端会话'}><span class="avatar">{String(authUser()?.name || '访').slice(0, 1)}</span><span>{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录以保存云端会话'}</small></span></A><div class="legal-links"><A href="/help" onClick={close}>帮助与示例</A><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A></div></div>
     </aside>
     <dialog id="mobile-sidebar" class="mobile-navigation" ref={menu} aria-label="导航菜单" onClose={() => setDrawerOpen(false)}>
       <div class="mobile-navigation-head">{brand()}<button class="btn ghost" type="button" onClick={close}>关闭菜单 <Icon name="x" /></button></div>
@@ -91,22 +91,27 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <Show when={mobile() && hasSessions()}>
         <SessionSidebar mode={props.workbenchMode!} sessionId={props.sessionId} enabled={drawerOpen()} onNavigate={close} />
       </Show>
-      <Show when={props.home && !loggedIn()}><div class="drawer-account"><A class="btn ghost" href="/login" onClick={close}>登录</A><A class="btn ghost" href="/register" onClick={close}>注册</A></div></Show>
-      <div class="legal-links"><A href="/privacy" onClick={close}>隐私政策</A><A href="/terms" onClick={close}>用户协议</A></div>
+      <Show when={(props.home || workspace()) && !loggedIn()}><div class="drawer-account"><A class="btn ghost" href="/login" onClick={close}>登录</A><A class="btn ghost" href="/register" onClick={close}>注册</A></div></Show>
+      <div class="legal-links"><A href="/help" onClick={close}>帮助与示例</A><A href="/privacy" onClick={close}>隐私政策</A><A href="/terms" onClick={close}>用户协议</A></div>
+      <Show when={workspace()}>
+        <button class="btn ghost" onClick={toggleTheme}>{dark() ? '切换浅色' : '切换深色'}</button>
+        <Show when={loggedIn()}><button class="btn ghost" onClick={logout}>退出登录</button></Show>
+      </Show>
     </dialog>
     <header class="topbar" classList={{ 'workspace-topbar': workspace(), 'home-topbar': props.home }}>
       <button class="icon-btn sidebar-toggle" type="button" aria-controls="desktop-sidebar" aria-expanded={!collapsed()}
         aria-label={collapsed() ? '展开侧栏' : '折叠侧栏'} title={collapsed() ? '展开侧栏' : '折叠侧栏'} onClick={toggleSidebar}><Icon name="sidebar" /></button>
       <button ref={trigger} class="icon-btn mobile-menu" type="button" aria-controls="mobile-sidebar" aria-expanded={drawerOpen()} aria-label="打开导航" onClick={openDrawer}><Icon name="list" /></button>
-      <Show when={workspace() || props.home} fallback={<span class="breadcrumb">数学探索 / {overview() ? '工作台' : /^\/settings(?:\/|$)/.test(location.pathname) ? '设置' : '账户'}</span>}>
+      <Show when={workspace() || props.home} fallback={<span class="breadcrumb">数学探索 / {overview() ? '工作台' : /^\/settings(?:\/|$)/.test(location.pathname) ? '账户设置' : '账户'}</span>}>
         {props.children}
       </Show>
       <Show when={props.home}><div class="mobile-brand">{brand()}</div></Show>
       <div class="topbar-gap" />
       <button class="icon-btn" aria-label={dark() ? '切换浅色' : '切换深色'} onClick={toggleTheme}><Icon name={dark() ? 'sun' : 'moon'} /></button>
       <Show when={loggedIn()} fallback={<div class="auth-links"><A href="/login">登录</A><A class="btn ghost" href="/register">{props.home ? '注册' : '创建账户'}<Show when={!props.home}><Icon name="arrow-right" /></Show></A></div>}>
-        <MenuButton class="user-menu" trigger={<><span>{String(authUser()?.name || '用户')}</span><Icon name="caret-down" /></>}>
-          <A href="/settings">账户设置</A>
+        <MenuButton class="user-menu" trigger={<><span class="avatar" aria-hidden="true">{String(authUser()?.name || '用户').slice(0, 1)}</span><span>{String(authUser()?.name || '用户')}</span><Icon name="caret-down" /></>}>
+          <p class="account-summary">{authUser()?.name}<small>{authUser()?.email}</small></p>
+          <A href="/settings">账户设置</A><hr />
           <button type="button" onClick={logout}>退出登录</button>
         </MenuButton>
       </Show>
