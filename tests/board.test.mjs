@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { loadTs } from './load-ts.mjs'
 
 const board = await loadTs('src/board.ts')
+const { modeDefinition } = await loadTs('src/modes.ts')
 
 async function mount(perspective, appName = perspective ? 'classic' : 'geometry') {
   const listeners = new Map()
@@ -49,17 +50,41 @@ async function mount(perspective, appName = perspective ? 'classic' : 'geometry'
   globalThis.window = {
     setTimeout, clearTimeout,
     GGBApplet: class {
-      constructor(parameters) { this.parameters = parameters }
+      constructor(parameters) { this.parameters = parameters; fake.options = parameters }
       inject() { this.parameters.appletOnLoad(fake) }
       setHTML5Codebase() {}
     },
   }
   await board.mountBoard({ appendChild() {}, clientWidth: 800, clientHeight: 600 }, {
-    appName, perspective,
-    showToolBar: true, showAlgebraInput: true,
+    ...modeDefinition(perspective ? 'probability' : appName).applet, appName, perspective,
   })
   return { fake, emit, listeners }
 }
+
+test('keyboard starts closed and command preview only highlights existing objects without editing them', async () => {
+  const { fake } = await mount(undefined, 'graphing')
+  assert.equal(fake.options.showKeyboardOnFocus, false)
+  assert.equal(fake.options.disableAutoScale, true, 'setSize controls the board without a second scale transform')
+  assert.equal(fake.perspective, '-A', 'narrow graphing boards start with a collapsed drawer')
+  assert.ok(fake.options.width * 2 / 7 >= 320, 'the drawer can reopen wide enough for coordinates')
+  const selected = new Set()
+  fake.addMultiuserSelection = (_id, _name, _color, label) => selected.add(label)
+  fake.removeMultiuserSelections = () => selected.clear()
+  board.executeCommands(['A=(0,0)', 'B=(1,0)'])
+  const before = board.listObjects()
+  board.highlightObjects(['A', 'B', 'deleted'])
+  assert.deepEqual([...selected], ['A', 'B'])
+  board.highlightObjects([])
+  assert.equal(selected.size, 0)
+  assert.deepEqual(board.listObjects(), before)
+})
+
+test('the scientific calculator keeps an input row for manual keyboard entry', async () => {
+  const { fake } = await mount(undefined, 'scientific')
+  assert.equal(fake.options.showAlgebraInput, true)
+  assert.equal(fake.options.showKeyboardOnFocus, false)
+  assert.deepEqual(fake.perspectives, [])
+})
 
 test('full snapshots retain earlier turns, manual edits and more than 24 objects', async () => {
   const { fake } = await mount()

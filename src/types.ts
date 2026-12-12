@@ -14,8 +14,15 @@ export type GgbObject = {
   definition: string
 }
 
+export type CommandRound = {
+  turn: number
+  batches: CommandResult[][]
+  archived?: boolean
+}
+
 export type ConstructionReport = {
   results: CommandResult[]
+  timeline?: CommandRound[]
   objects: GgbObject[]
   hint: string
   boardXml?: string

@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#016a71"/><g fill="none" stroke="#fff" stroke-width="2"><path d="M11 35 25 10 38 35Z"/><ellipse cx="24" cy="27" rx="16" ry="7" transform="rotate(-35 24 27)"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>AI GeoGebra</title>
+  <defs>
+    <linearGradient id="teal" x1="8" y1="2" x2="53" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#098782"/>
+      <stop offset="1" stop-color="#004C5B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#teal)"/>
+  <path d="M12 51 28 17m5 0 16 34" stroke="#FAF8F5" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="30.5" cy="16.5" r="8" fill="#FAF8F5"/>
+  <circle cx="30.5" cy="16.5" r="3.2" fill="#007273"/>
+  <path d="M11 42Q37 41 51 23" stroke="#93E9D4" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="51" cy="23" r="5" fill="#FFD181"/>
+</svg>

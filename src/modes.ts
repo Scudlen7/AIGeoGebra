@@ -110,7 +110,7 @@ export const modeList: ModeDefinition[] = [
     applet: {
       appName: 'scientific',
       showToolBar: false,
-      showAlgebraInput: false,
+      showAlgebraInput: true,
     },
     submitLabel: '计算',
     logLabel: '算式',

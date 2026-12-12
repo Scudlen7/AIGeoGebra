@@ -391,13 +391,17 @@ em {
   gap:var(--s3);
   font-size:14px
 }
-.user-menu {
+.menu-button {
   position:relative;
   min-width:0
 }
 .user-menu>.btn {
-  max-width:200px;
-  overflow:hidden
+  max-width:min(100%,200px)
+}
+.user-menu>.btn span:first-child {
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
 }
 .menu {
   position:absolute;
@@ -414,6 +418,9 @@ em {
   z-index:10
 }
 .menu a,.menu button {
+  display:flex;
+  align-items:center;
+  gap:var(--s2);
   padding:var(--s3);
   border:0;
   border-radius:var(--r1);
@@ -999,6 +1006,7 @@ em {
 }
 .dashboard-dialog .dialog-copy {
   margin:var(--s3) 0 var(--s4);
+  overflow-wrap:anywhere;
   line-height:1.65;
   color:var(--muted)
 }
