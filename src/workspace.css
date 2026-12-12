@@ -331,7 +331,36 @@
 .workbench .katex-display {
   overflow-x:auto;
   overflow-y:hidden;
-  padding-block:.15em
+  padding:.15em 0 4px
+}
+.katex-display.more-math {
+  mask-image:linear-gradient(to right,black calc(100% - 22px),transparent)
+}
+.md .katex-display>.katex {
+  text-align:left;
+  width:max-content;
+  margin:auto
+}
+.md p {
+  line-break:strict
+}
+.board-host .GeoGebraFrame .undoRedoPanel {
+  top:12px!important;
+  margin-left:12px!important
+}
+.board-host .undoRedoPanel .iconButton {
+  width:40px!important;
+  height:40px!important
+}
+@media(max-width:860px) {
+  .board-host .portrait .toolbar .main {
+    max-height:calc(45dvh - 56px);
+    overflow-y:auto!important
+  }
+  .board-host .portrait:has(.gwt-SplitLayoutPanel-VDragger:active) .toolbar .main,
+  .board-host .portrait.expanded-tools .toolbar .main {
+    max-height:calc(80dvh - 56px)
+  }
 }
 .workbench .composer {
   flex:none;
@@ -515,6 +544,8 @@
 }
 .workbench .log {
   flex:none;
+  max-height:min(220px,32%);
+  overflow:auto;
   border-top:1px solid var(--border);
   font-size:12px
 }

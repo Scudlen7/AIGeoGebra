@@ -296,3 +296,15 @@ test('drawing controls use validated API calls, including on command replay', as
   assert.match(board.executeCommands(['StartAnimation(P,true)'], 'geometry').results[0].error, /动点/)
   assert.deepEqual(calls, [['setAnimating','P',true]])
 })
+
+test('fit skips empty boards and pads both axes after measuring the fitted view', async () => {
+  const { fake } = await mount()
+  let bounds
+  fake.getViewProperties = () => JSON.stringify({ xMin: 0, yMin: 0, width: 100, height: 50, invXscale: .1, invYscale: .1 })
+  fake.setCoordSystem = (...args) => { bounds = args }
+  board.fitBoard()
+  assert.equal(bounds, undefined)
+  fake.evalCommand('A=(0,0)')
+  board.fitBoard()
+  assert.deepEqual(bounds, [-1, 11, -.5, 5.5])
+})

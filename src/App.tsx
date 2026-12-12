@@ -10,7 +10,7 @@ import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { ModelPicker } from './ModelPicker'
 import { blankCloud, fetchModels, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
-import { captureBoard, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
+import { captureBoard, fitBoard, scheduleFit, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
 import { hasFailure, runTurn } from './chat'
 import { createConfirmation } from './confirmation'
 import { renderMarkdown } from './markdown'
@@ -29,7 +29,19 @@ type ClearScope = 'board' | 'session' | 'recover'
 function AssistantReply(props: { text: string }) {
   return <>
     <div class="assistant-label"><img src="/design/mark.svg" width="20" height="20" alt="" />数学助手</div>
-    <div class="md" innerHTML={renderMarkdown(props.text)} />
+    <div class="md" ref={el => {
+      const layout = () => el.querySelectorAll<HTMLElement>('.katex-display').forEach(math => {
+        math.style.fontSize = ''
+        if (math.scrollWidth > math.clientWidth) math.style.fontSize = 'max(14px,.9em)'
+        const fade = () => math.classList.toggle('more-math', math.scrollLeft + math.clientWidth < math.scrollWidth - 1)
+        math.onscroll = fade
+        fade()
+      })
+      createResizeObserver(el, layout)
+      const observer = new MutationObserver(layout)
+      observer.observe(el, { childList: true })
+      onCleanup(() => observer.disconnect())
+    }} innerHTML={renderMarkdown(props.text)} />
   </>
 }
 
@@ -144,7 +156,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   createShortcut(['Escape'], () => {
     if (document.querySelector('dialog[open]')) return
     if (focused()) {
-      setFocused(false)
+      toggleFocus()
       focusButton.focus()
       return
     }
@@ -334,7 +346,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       loadedOwner = owner
       loadedMode = target
       setBoardReady(true)
-      stopBoardChanges = onBoardChange(() => {
+      const canvas = host.querySelector('canvas:not([aria-hidden=true])')
+      const observer = new ResizeObserver(() => scheduleFit())
+      if (canvas) observer.observe(canvas)
+      const stop = onBoardChange(() => {
         window.clearTimeout(snapshotTimer)
         snapshotTimer = window.setTimeout(() => {
           if (generation !== loadGeneration || owner !== ownerId()) return
@@ -342,6 +357,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
           scheduleSync()
         }, 250)
       })
+      stopBoardChanges = () => { observer.disconnect(); stop() }
     } catch (reason) {
       if (generation !== loadGeneration) return
       setBoardError(reason instanceof Error ? reason.message : '画板加载失败')
@@ -426,6 +442,18 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     }
     if (generation === loadGeneration && owner === ownerId()) {
       setWorkspaceReady(true)
+      try {
+        const key = 'aiggb.landing-draft'
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+        if (saved?.path === location.pathname + location.search && !props.sessionId) {
+          sessionStorage.removeItem(key)
+          if (typeof saved.prompt === 'string' && saved.prompt.trim()) {
+            if (!owner) setMode(saved.mode)
+            setInput(saved.prompt)
+            inputEl?.focus()
+          }
+        }
+      } catch { /* Storage may be unavailable. */ }
       await loadBoard(activeMode())
     }
   }
@@ -633,6 +661,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         { role: 'assistant', content: answer || (id === 'scientific' || id === 'probability' || id === 'cas' ? '计算已完成。' : '作图已执行。') },
       ]
       patchWorkspace(id, { messages: finalMessages, input: '' })
+      scheduleFit()
       completed = true
     } catch (reason) {
       if (!isCurrent()) return
@@ -656,6 +685,19 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       event.preventDefault()
       void submit()
     }
+  }
+
+  function refreshView() {
+    requestAnimationFrame(() => {
+      if (!host?.isConnected || !boardReady()) return
+      resizeBoard(host.clientWidth, host.clientHeight)
+      if (activeMode() === 'geometry') setCoordinateSystem(showAxes())
+    })
+  }
+
+  function toggleFocus() {
+    setFocused(!focused())
+    refreshView()
   }
 
   function resizeConversation(share: number) {
@@ -717,7 +759,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
 
       <nav class="mobile-work-tabs" aria-label="工作区视图">
         <button type="button" class="btn ghost" classList={{ active: mobileView() === 'chat' }} aria-pressed={mobileView() === 'chat'} onClick={() => setMobileView('chat')}><Icon name="chat-circle-text" />对话</button>
-        <button type="button" class="btn ghost" classList={{ active: mobileView() === 'board' }} aria-pressed={mobileView() === 'board'} onClick={() => setMobileView('board')}><Icon name="squares-four" />画板</button>
+        <button type="button" class="btn ghost" classList={{ active: mobileView() === 'board' }} aria-pressed={mobileView() === 'board'} onClick={() => { setMobileView('board'); refreshView() }}><Icon name="squares-four" />画板</button>
       </nav>
       <main id="main-content" class="workspace" data-mobile={mobileView()} tabIndex={-1}
         style={{ '--conversation-share': String(conversationShare() / 100) }}>
@@ -887,13 +929,13 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             </Show>
             <Show when={hasGraphics()}>
               <button type="button" class="btn ghost" aria-label="图形居中适配" title="图形居中适配"
-                disabled={!boardReady()} onClick={() => getApi()?.showAllObjects?.()}>
+                disabled={!boardReady()} onClick={() => fitBoard()}>
                 <Icon name="fit" /><span>适配</span>
               </button>
             </Show>
             <button type="button" class="btn ghost focus-board" ref={focusButton} aria-pressed={focused()}
               aria-label={focused() ? '退出专注' : '专注画板'} title={focused() ? '退出专注 (Esc)' : '专注画板'}
-              onClick={() => setFocused(!focused())}>
+              onClick={toggleFocus}>
               <Icon name={focused() ? 'collapse' : 'expand'} /><span>{focused() ? '退出专注' : '专注'}</span>
             </button>
             <MenuButton class="board-options" label="画板选项" trigger={<Icon name="more" />}>
@@ -907,7 +949,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             </MenuButton>
           </div>
           <div class="board-frame" ref={setFrame}>
-            <div class="board-host" ref={host} />
+            <div class="board-host" ref={host} onPointerDown={event => {
+              const handle = (event.target as Element).closest('.gwt-SplitLayoutPanel-VDragger')
+              handle?.closest('.portrait')?.classList.add('expanded-tools')
+            }} />
             <Show when={current().ready && !boardReady()}>
               <div class="board-state">
                 <Show when={!boardError()}><div class="skeleton" /><div class="skeleton short" /></Show>

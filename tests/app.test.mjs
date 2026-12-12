@@ -63,6 +63,8 @@ const mocks = {
   './board': `
     const state = globalThis.__testState
     export const mountBoard = async (host, options) => { state.xml = ${JSON.stringify(emptyXml)}; state.mounts.push(options.appName) }
+    export const fitBoard = () => {}
+    export const scheduleFit = () => {}
     export const unmountBoard = () => { state.boardListeners.clear() }
     export const captureBoard = () => state.xml
     export const getApi = () => ({})
