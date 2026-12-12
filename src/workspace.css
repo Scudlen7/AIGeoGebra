@@ -49,6 +49,37 @@
   min-height:28px;
   padding-block:2px
 }
+.workbench .session-modes,.workbench .mode-badge {
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:var(--s2)
+}
+.workbench .mode-badge {
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel));
+  color:var(--accent);
+  padding:6px var(--s3);
+  border-radius:999px;
+  font-size:14px;
+  font-weight:500
+}
+.workbench .session-modes .icon {
+  width:16px;
+  height:16px
+}
+.workbench .new-module>.btn {
+  color:var(--text);
+  gap:var(--s1);
+  min-height:38px
+}
+.workbench .new-module .menu {
+  min-width:188px
+}
+.workbench .new-module p {
+  padding:var(--s2) var(--s3);
+  color:var(--muted);
+  font-size:12px
+}
 .workbench .modes,.workbench .mobile-work-tabs {
   display:flex;
   flex:none;
@@ -72,8 +103,7 @@
   background:var(--soft);
   color:var(--text)
 }
-.workbench .modes button.active,.workbench .mobile-work-tabs button.active,
-.workbench .stage-tools .btn.active {
+.workbench .modes button.active,.workbench .mobile-work-tabs button.active {
   background:var(--accent);
   border-color:var(--accent);
   color:var(--on-action)
@@ -106,11 +136,11 @@
   position:absolute;
   inset-block:var(--s2);
   width:1px;
-  opacity:.4
+  opacity:.2
 }
 .workbench .workspace-divider::after {
-  width:5px;
-  height:36px
+  width:4px;
+  height:32px
 }
 .workbench .workspace-divider:is(:hover,:active,:focus-visible)::after {
   background:var(--accent)
@@ -125,6 +155,7 @@
   background:var(--panel)
 }
 .workbench .stage {
+  container-type:inline-size;
   overflow:hidden
 }
 .workbench .conversation-heading,.workbench .stage-tools {
@@ -142,9 +173,9 @@
   font-weight:500
 }
 .workbench .conversation-heading .icon,.workbench .stage-label .icon {
-  width:16px;
-  height:16px;
-  color:var(--muted)
+  width:18px;
+  height:18px;
+  color:var(--accent)
 }
 .workbench .conversation-content {
   display:flex;
@@ -166,7 +197,7 @@
 }
 .workbench .welcome h3 {
   margin-bottom:var(--s2);
-  font-size:clamp(24px,2.2vw,32px);
+  font-size:clamp(22px,1.9vw,28px);
   line-height:1.25;
   font-weight:500
 }
@@ -175,20 +206,23 @@
   font-size:14px
 }
 .workbench .transcript {
-  display:flex;
   flex:1;
-  flex-direction:column;
-  gap:var(--s6);
   min-height:0;
   overflow:auto;
   overscroll-behavior:contain;
+  overflow-anchor:none;
   padding:var(--s6) var(--s4)
+}
+.workbench .message-list {
+  display:flex;
+  flex-direction:column;
+  gap:var(--s6)
 }
 .workbench .is-empty .transcript {
   flex:none;
   padding:0
 }
-.workbench .is-empty .transcript:not(:has(*)) {
+.workbench .is-empty .transcript:not(:has(.message-list>*)) {
   display:none
 }
 .workbench .model-hint {
@@ -248,7 +282,7 @@
   max-width:92%;
   padding:var(--s2) var(--s3);
   border-radius:var(--r2);
-  background:var(--soft);
+  background:color-mix(in srgb,var(--accent) 9%,var(--panel));
   font-size:14px;
   line-height:1.6;
   white-space:pre-wrap;
@@ -265,13 +299,9 @@
   align-items:center;
   gap:var(--s2);
   margin-bottom:var(--s2);
-  color:var(--muted);
-  font-size:12px;
+  color:var(--accent);
+  font-size:13px;
   font-weight:500
-}
-.workbench .assistant-label .icon {
-  width:16px;
-  height:16px
 }
 .workbench .md :first-child {
   margin-top:0
@@ -297,6 +327,11 @@
   display:block;
   max-width:100%;
   overflow:auto
+}
+.workbench .katex-display {
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding-block:.15em
 }
 .workbench .composer {
   flex:none;
@@ -387,7 +422,8 @@
 }
 .workbench .stage-tools {
   justify-content:flex-end;
-  flex-wrap:wrap
+  gap:var(--s1);
+  padding-inline:var(--s4) var(--s2)
 }
 .workbench .stage-label {
   display:flex;
@@ -398,14 +434,58 @@
 .workbench .stage-tools .btn,.workbench .log .btn {
   min-height:34px;
   padding:var(--s1) var(--s2);
-  font-size:12px
+  font-size:13px;
+  color:var(--text);
+  border-color:transparent;
+  gap:6px
+}
+.workbench .stage-tools .btn .icon,.workbench .log .icon {
+  width:18px;
+  height:18px
+}
+.workbench .stage-tools .btn:is(.active,[aria-expanded=true],[aria-pressed=true]) {
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel));
+  color:var(--accent)
+}
+.workbench .board-options .menu,.workbench .new-module .menu {
+  max-height:60dvh;
+  overflow:auto
+}
+.workbench .board-options .menu {
+  min-width:210px
+}
+.workbench .board-options button[aria-pressed]::after {
+  content:'';
+  width:28px;
+  height:16px;
+  margin-left:auto;
+  border-radius:999px;
+  background:radial-gradient(circle at 8px center,var(--panel) 5px,transparent 6px) var(--muted)
+}
+.workbench .board-options button[aria-pressed=true]::after {
+  background:radial-gradient(circle at 20px center,var(--panel) 5px,transparent 6px) var(--accent)
+}
+:root:not([data-theme=dark]) .workbench .night-option {
+  display:none
 }
 .workbench .board-frame {
   position:relative;
+  isolation:isolate;
   flex:1;
   min-height:0;
   overflow:hidden;
   background:white
+}
+:root[data-theme=dark] .workbench .board-frame::after {
+  content:'';
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  box-shadow:inset 0 0 0 1px #23221e55,inset 0 0 18px #23221e35;
+  z-index:1
+}
+:root[data-theme=dark] .workbench .soft-canvas .board-host {
+  filter:brightness(.8) sepia(.08)
 }
 .workbench .board-host,.workbench .ggb-slot {
   width:100%;
@@ -435,11 +515,7 @@
 }
 .workbench .log {
   flex:none;
-  max-height:200px;
-  overflow:auto;
-  padding:var(--s3) var(--s4);
   border-top:1px solid var(--border);
-  border-radius:0 0 var(--r3) var(--r3);
   font-size:12px
 }
 .workbench .log-head,.workbench .row-end {
@@ -448,15 +524,68 @@
   gap:var(--s2)
 }
 .workbench .log-head {
-  flex-wrap:wrap;
-  margin-bottom:var(--s1)
+  width:100%;
+  padding:10px var(--s4);
+  border:0;
+  background:var(--panel);
+  font-size:13px;
+  outline-offset:-3px
 }
-.workbench .log-head h2 {
-  font-size:14px;
-  line-height:20px
+.workbench .log-head:disabled {
+  cursor:default;
+  opacity:1
+}
+.workbench .log-head .icon:last-child {
+  margin-left:auto
+}
+.workbench .log-head[aria-expanded=false] .icon:last-child {
+  transform:rotate(180deg)
+}
+.workbench .log-rounds {
+  max-height:min(200px,24dvh);
+  overflow:auto;
+  overscroll-behavior:contain
+}
+.workbench .log summary {
+  display:flex;
+  align-items:center;
+  gap:var(--s2);
+  padding:var(--s2) var(--s4);
+  border-top:1px solid var(--border);
+  cursor:pointer;
+  white-space:nowrap;
+  outline-offset:-3px
+}
+.workbench .log summary::before {
+  content:'';
+  flex:none;
+  width:6px;
+  height:6px;
+  border:solid var(--muted);
+  border-width:0 1.5px 1.5px 0;
+  transform:rotate(-45deg)
+}
+.workbench .log details[open] summary::before {
+  transform:rotate(45deg)
+}
+.workbench .log summary strong {
+  font-weight:500;
+  color:var(--accent)
+}
+.workbench .log summary span {
+  flex:1;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.workbench .log details>.meta {
+  padding:var(--s2) var(--s4) 0
+}
+.workbench .log-head:enabled:hover,.workbench .log summary:hover,
+.workbench .log li:is(:hover,:focus-within) {
+  background:var(--soft)
 }
 .workbench .log-head span,.workbench .row-end {
-  color:var(--muted)
+  color:color-mix(in srgb,var(--muted) 85%,var(--text))
 }
 .workbench .log ol {
   list-style:none;
@@ -464,7 +593,7 @@
   padding:0
 }
 .workbench .log li {
-  padding-block:var(--s2)
+  padding:var(--s1) var(--s4)
 }
 .workbench .log li+li {
   border-top:1px solid var(--border)
@@ -477,8 +606,17 @@
   gap:var(--s2)
 }
 .workbench .log code {
+  flex:1;
   min-width:0;
+  font:13px/1.5 Consolas,monospace;
   overflow-wrap:anywhere
+}
+.workbench .log li.ok .row-end>span {
+  color:var(--accent)
+}
+.workbench .log .copy {
+  color:var(--accent);
+  font-size:12px
 }
 .workbench .log li.failed .row-end,.workbench .log li.failed p {
   color:var(--error)
@@ -490,10 +628,25 @@
   text-align:end
 }
 
-@media(max-width:860px) {
-  .workbench {
-    min-height:760px
+@container (max-width:450px) {
+  .workbench .stage-tools .btn span:not(.icon) {
+    display:none
   }
+  .workbench .stage-tools .btn:has(.icon) {
+    width:38px
+  }
+  .workbench .stage-tools {
+    padding-inline:var(--s2)
+  }
+}
+@container (max-width:270px) {
+  .workbench .stage-label {
+    position:absolute;
+    clip-path:inset(50%)
+  }
+}
+
+@media(max-width:860px) {
   .workbench .workspace-topbar {
     position:relative;
     min-height:0;
@@ -507,6 +660,16 @@
   .workbench .workspace-head .modes {
     position:absolute;
     inset:auto 0 0
+  }
+  .workbench .workspace-topbar:has(.session-modes) {
+    padding-bottom:var(--s2)
+  }
+  .workbench .mode-badge {
+    font-size:13px;
+    padding:var(--s1) var(--s2)
+  }
+  .workbench .new-module>.btn {
+    padding-inline:var(--s2)
   }
   .workbench .modes button {
     flex:1;
@@ -558,11 +721,57 @@
   .workbench .stage-tools .btn,.workbench .log .btn {
     min-height:40px
   }
-  .workbench .board-frame {
-    min-height:180px
+  .workbench .log-rounds {
+    max-height:min(160px,22dvh)
   }
-  .workbench .log {
-    max-height:160px
+}
+
+@media(max-width:600px) {
+  .workbench .workspace-topbar:has(.session-modes) {
+    padding-bottom:50px
+  }
+  .workbench .workspace-head .session-modes {
+    position:absolute;
+    inset:auto 0 0;
+    justify-content:space-between
+  }
+}
+
+@media(min-width:720px) and (max-width:860px) {
+  .workbench .workspace-topbar {
+    padding-bottom:var(--s2)
+  }
+  .workbench .workspace-head .modes {
+    position:static
+  }
+}
+
+@media(max-height:640px) {
+  .workbench {
+    padding-bottom:var(--s2)
+  }
+  .workbench .workspace-footer,.workbench .conversation-heading {
+    display:none
+  }
+  .workbench .workspace-topbar,.workbench .mobile-work-tabs {
+    margin-bottom:var(--s1)
+  }
+  .workbench .stage-tools {
+    min-height:46px;
+    padding-block:var(--s1)
+  }
+  .workbench .composer {
+    margin:var(--s2);
+    padding:var(--s2)
+  }
+  .workbench .composer-actions {
+    margin-top:var(--s1)
+  }
+  .workbench .log-head {
+    padding-block:var(--s2)
+  }
+  .workbench .board-options .menu {
+    max-height:min(60dvh,max(100px,100dvh - 200px))
   }
 }
 
@@ -573,7 +782,24 @@
   .workbench .examples .icon {
     display:none
   }
-  .workbench .stage-label {
-    flex-basis:100%
-  }
+}
+
+.workbench.board-focused {
+  padding:0;
+  min-height:0
+}
+.workbench.board-focused :is(.sidebar,.skip-link,.workspace-topbar,.workspace-divider,.mobile-work-tabs,.conversation,.workspace-footer,.log) {
+  display:none
+}
+.workbench.board-focused .workspace {
+  display:flex
+}
+.workbench.board-focused .workspace .stage {
+  position:static;
+  visibility:visible;
+  pointer-events:auto;
+  z-index:auto;
+  flex:1;
+  border:0;
+  border-radius:0
 }

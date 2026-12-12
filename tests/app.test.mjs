@@ -72,6 +72,8 @@ const mocks = {
     export const resetBoard = () => { state.xml = ${JSON.stringify(emptyXml)} }
     export const resizeBoard = () => {}
     export const setCoordinateSystem = () => {}
+    export const setKeyboardOnFocus = () => {}
+    export const highlightObjects = () => {}
     export const executeCommands = commands => { state.replays.push(commands); return state.replayResult || { results: [], objects: [], hint: '' } }
     export const restoreCommands = executeCommands
   `,
@@ -206,6 +208,11 @@ test('full XML retains earlier turns, successful commands before correction, and
   second.onReport(report(['Midpoint(A,B)']))
   second.resolve('corrected')
   await waitFor(() => !document.querySelector('textarea').disabled)
+  const rounds = () => [...document.querySelectorAll('.log details')].map(node => node.textContent)
+  assert.equal(rounds().length, 2)
+  assert.match(rounds()[0], /第 2 轮.*Segment\(A,B\).*BadCommand.*失败.*Midpoint\(A,B\)/s)
+  assert.match(rounds()[1], /第 1 轮.*A=\(0,0\).*B=\(1,0\)/s)
+  const originalRounds = rounds()
   const manualXml = '<geogebra><construction>A B segment midpoint manual-drag</construction></geogebra>'
   state.xml = manualXml
   for (const listener of state.boardListeners) listener()
@@ -216,6 +223,8 @@ test('full XML retains earlier turns, successful commands before correction, and
   assert.equal(state.xml, manualXml)
   assert.equal(state.restores.at(-1), manualXml)
   assert.equal(state.replays.length, 0, 'new snapshots must not rely on the latest command batch')
+  assert.deepEqual(rounds(), originalRounds)
+  assert.equal(localStorage.getItem('aiggb.sessions').split('manual-drag').length, 2, 'only the current board XML is stored')
 })
 
 test('failed cloud save survives mode switching and reload, then retry uploads the complete snapshot', async () => {
@@ -239,6 +248,7 @@ test('failed cloud save survives mode switching and reload, then retry uploads t
   const reloaded = await mount({ user: { id: 'alice', name: 'Alice' }, storage })
   assert.equal(reloaded.xml, xml)
   assert.match(document.querySelector('.transcript').textContent, /draft answer/)
+  assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
   reloaded.failSave = false
   button('重试同步').click()
   await waitFor(() => document.body.textContent.includes('已同步到云端'))
@@ -301,6 +311,7 @@ test('Escape preserves a partial answer and the already executed construction', 
   const saved = JSON.parse(localStorage.getItem('aiggb.sessions')).geometry
   assert.equal(saved.report.boardXml, xml)
   assert.equal(saved.messages.at(-1).content, 'partial explanation')
+  assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
 })
 
 test('a late mode load from the old account cannot replace the new account workspace', async () => {

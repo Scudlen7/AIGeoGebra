@@ -15,7 +15,7 @@ import { SecuritySettings } from './pages/settings/Security'
 import { NotFound } from './pages/NotFound'
 import { authSessionEnd, authUser, initPb, loggedIn } from './pb'
 import { isCalculatorMode } from './modes'
-import { workspacePath } from './api'
+import { draftWorkspacePath, workspacePath } from './api'
 import './styles.css'
 import './pages/home.css'
 import './workspace.css'
@@ -86,7 +86,7 @@ function Workspace() {
                 promotion = { draftId, sessionId: id }
                 navigate(workspacePath(id), { replace: true })
               }}
-              onModeChange={(mode) => navigate(`/dashboard?mode=${mode}`)} />
+              onModeChange={(mode) => navigate(draftWorkspacePath(mode))} />
           }}
         </Show>
       </Suspense>

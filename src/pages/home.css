@@ -223,6 +223,9 @@
   }
 }
 @media(max-width:420px) {
+  .home-topbar .mobile-brand span {
+    display:none
+  }
   .home-topbar .auth-links>.btn {
     display:none
   }

@@ -404,11 +404,14 @@ test('security forms open individually and data actions remain available', async
   await main.getByRole('button', { name: '导出全部会话' }).click()
   expect((await download).suggestedFilename()).toBe('aiggb-sessions.json')
   await expect(main.getByText('已导出全部会话')).toBeVisible()
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('云端会话和用量记录')
-    await dialog.dismiss()
-  })
+  await main.getByRole('button', { name: '清空本机缓存' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('登录状态会保留')
+  await page.keyboard.press('Escape')
   await main.getByRole('button', { name: '删除账号' }).click()
+  await expect(dialog).toContainText('云端会话和用量记录')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(main.getByRole('button', { name: '删除账号' })).toBeFocused()
   await expect(page).toHaveURL(/\/settings\/data$/)
 })
 

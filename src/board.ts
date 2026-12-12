@@ -20,6 +20,9 @@ type GgbApi = {
   reset: () => void
   setSize: (width: number, height: number) => void
   refreshViews?: () => void
+  showAllObjects?: () => void
+  addMultiuserSelection?: (client: string, title: string, color: string, label: string, implicit: boolean) => void
+  removeMultiuserSelections?: (client: string) => void
   setAxesVisible?: (xAxis: boolean, yAxis: boolean, zAxis?: boolean) => void
   setGridVisible?: (visible: boolean) => void
   getGridVisible?: () => boolean
@@ -131,7 +134,6 @@ export function restoreBoard(xml: string) {
     api.setErrorDialogsActive(false)
     if (activePerspective) api.setPerspective?.(activePerspective)
     if (isProbabilityBoard()) api.setRounding?.('5')
-    hideOnScreenKeyboard()
   } finally {
     restoring = false
   }
@@ -216,21 +218,26 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
       }, options.appName === 'cas' ? 60_000 : LOAD_TIMEOUT)
       const hostWidth = host.clientWidth || 800
       const hostHeight = host.clientHeight || 640
+      // GeoGebra sizes its landscape drawer once at 2/7 of the initial width.
+      // Reserve 320px including the tool rail, then resizeBoard fits the actual host.
+      const narrow = options.showToolBar && hostWidth < 1120
       const applet = new window.GGBApplet(
         {
           id: `aiggb${token}`,
           appName: options.appName,
-          width: hostWidth,
+          width: narrow && hostWidth > hostHeight ? 1120 : hostWidth,
           height: hostHeight,
           showToolBar: options.showToolBar,
           showAlgebraInput: options.showAlgebraInput,
+          showKeyboardOnFocus: false,
           showMenuBar: false,
           showResetIcon: false,
           enableShiftDragZoom: true,
           errorDialogsActive: false,
           language: 'zh',
           ...(options.perspective ? { perspective: options.perspective } : {}),
-          scaleContainerClass: 'board-host',
+          // resizeBoard already sets the viewport in pixels, including after focus mode.
+          disableAutoScale: true,
           appletOnLoad: function ready(loaded: GgbApi) {
             if (settled) return
             if (token !== mountToken) {
@@ -247,9 +254,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
             activePerspective = options.perspective ?? ''
             api.setErrorDialogsActive(false)
             if (activePerspective) api.setPerspective?.(activePerspective)
+            else if (narrow && options.appName !== 'cas') api.setPerspective?.('-A')
             if (isProbabilityBoard()) api.setRounding?.('5')
             if (typeof options.coordinateSystem === 'boolean') applyCoordinateSystem(loaded, options.coordinateSystem)
-            window.setTimeout(hideOnScreenKeyboard, 300)
             finish(() => resolve())
           },
         },
@@ -275,7 +282,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
 export function resizeBoard(width: number, height: number) {
   if (!api || width < 10 || height < 10) return
   api.setSize(Math.floor(width), Math.floor(height))
-  hideOnScreenKeyboard()
 }
 
 export function resetBoard() {
@@ -283,7 +289,6 @@ export function resetBoard() {
   api?.setErrorDialogsActive(false)
   if (activePerspective) api?.setPerspective?.(activePerspective)
   if (isProbabilityBoard()) api?.setRounding?.('5')
-  hideOnScreenKeyboard()
 }
 
 function applyCoordinateSystem(target: GgbApi, visible: boolean) {
@@ -334,10 +339,29 @@ function syncProbabilityCalculator(commands: string[]) {
   }
 }
 
-function hideOnScreenKeyboard() {
-  const panel = document.querySelector<HTMLElement>('.TabbedKeyBoard')
-  if (!panel || getComputedStyle(panel).display === 'none') return
-  panel.querySelector<HTMLButtonElement>('.closeTabbedKeyboardButton')?.click()
+export function setKeyboardOnFocus(enabled: boolean) {
+  // The applet reads this parameter each time its math editor gets focus.
+  slot?.querySelector('[data-param-showkeyboardonfocus]')?.setAttribute('data-param-showkeyboardonfocus', String(enabled))
+  if (!enabled) {
+    // GeoGebra listens for mousedown on its keyboard close button.
+    slot?.querySelector('.closeTabbedKeyboardButton')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  }
+}
+
+export function highlightObjects(labels: string[], command = '') {
+  const preview = 'aiggb-command'
+  api?.removeMultiuserSelections?.(preview)
+  if (!api?.addMultiuserSelection) return
+  if (!labels.length) {
+    // Reassigning an existing object produces no new labels.
+    const target = assignedLabel(command) ?? command.match(/^Set\w+[([]\s*([A-Za-z][A-Za-z0-9_]*)\s*,/)?.[1]
+    if (!target) return
+    labels = [target]
+  }
+  const names = new Set(readNames())
+  for (const label of labels) {
+    if (names.has(label)) api.addMultiuserSelection(preview, '命令', '#016A71', label, false)
+  }
 }
 
 function readNames(): string[] {
@@ -391,6 +415,10 @@ function normalizeCommand(command: string) {
     .filter(Boolean)
 }
 
+function assignedLabel(command: string) {
+  return command.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*[:=]/)?.[1]
+}
+
 function diagnose(
   command: string,
   known: Set<string>,
@@ -418,7 +446,7 @@ function diagnose(
   if (blocked) return blocked
   if (mode === 'cas') return null
 
-  const defined = command.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*[:=]/)?.[1]
+  const defined = assignedLabel(command)
   const withoutCommands = unquoted.replace(/[A-Za-z][A-Za-z0-9_]*\s*(?=\()/g, '')
   const missing: string[] = []
   for (const match of withoutCommands.matchAll(/\b[A-Z]\d*\b/g)) {
@@ -477,7 +505,7 @@ function runOne(
   }
 
   const labels = readNames().filter((name) => !before.has(name))
-  const assigned = command.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*[:=]/)?.[1]
+  const assigned = assignedLabel(command)
   const resultName = mode === 'cas' ? labels[0] ?? assigned : assigned
   const value = (mode === 'scientific' || mode === 'probability' || mode === 'cas') && resultName ? resultValue(resultName) : null
   if (mode === 'cas' && (!value || value === '?')) {
@@ -533,7 +561,6 @@ function runCommands(
   if (mode === 'probability') {
     syncProbabilityCalculator(results.filter((item) => item.status === 'ok').map((item) => item.command))
   }
-  hideOnScreenKeyboard()
   return {
     results,
     objects: listObjects(),

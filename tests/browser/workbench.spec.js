@@ -73,8 +73,12 @@ async function mockServices(page, { showUsageReminder = false } = {}) {
         window.editBoard = xml => { window.boardXml = xml; notify?.() }
         this.options.appletOnLoad({
           setErrorDialogsActive() {}, evalCommandCAS() { return '2' }, setSize(width) { window.boardWidth = width }, setAxesVisible() {}, setGridVisible() {},
+          showAllObjects() { window.viewFitted = true },
           reset() { window.boardXml = '<geogebra><construction/></geogebra>' },
-          getAllObjectNames() { return [] }, getXML() { return window.boardXml },
+          getAllObjectNames() { return Array.from(window.boardXml.matchAll(/label="([^"]+)"/g), match => match[1]) },
+          addMultiuserSelection(id, title, color, label) { window.highlighted = label },
+          removeMultiuserSelections() { window.highlighted = '' },
+          getXML() { return window.boardXml },
           setXML(xml) { window.boardXml = xml }, registerUpdateListener(listener) { notify = listener },
           unregisterUpdateListener() { notify = undefined },
         })
@@ -457,8 +461,11 @@ test('dashboard shows usage and a compact paginated history with session actions
   await history.getByRole('searchbox', { name: '搜索会话' }).fill('新的几何标题')
   await expect(rows.first()).toContainText('新的几何标题')
   await rows.first().getByRole('button', { name: /更多操作/ }).click()
-  page.once('dialog', dialog => dialog.accept())
   await history.getByRole('button', { name: '删除', exact: true }).click()
+  const deletion = page.getByRole('dialog', { name: '删除云端会话？' })
+  await expect(deletion).toContainText('新的几何标题')
+  await expect(deletion.getByRole('button', { name: '取消' })).toBeFocused()
+  await deletion.getByRole('button', { name: '确认删除' }).click()
   await expect(rows).toHaveCount(0)
   await expect(metrics.filter({ hasText: '云端会话' }).locator('strong')).toHaveText('8')
 
@@ -481,6 +488,46 @@ async function openGeometrySession(page) {
   await expect(page.getByLabel('描述你的问题')).toBeEnabled()
   await expect.poll(() => page.evaluate(() => window.boardXml)).toBe(xml('A'))
 }
+
+test('module shortcuts open fresh drafts and Back restores the old board and input', async ({ page }) => {
+  const state = await mockServices(page)
+  await openGeometrySession(page)
+  const prompt = page.getByLabel('描述你的问题')
+  const modules = page.getByRole('navigation', { name: '会话模块' })
+  const create = modules.getByRole('button', { name: '新建其他模块会话' })
+  await prompt.fill('继续这道题')
+  await create.click()
+  await modules.getByRole('button', { name: '3D' }).click()
+  await expect(page).toHaveURL(/\/workspace\?draft=.*mode=3d/)
+  await expect(prompt).toHaveValue('')
+  await expect(page.locator('.transcript article')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await prompt.fill('空间几何')
+  await create.press('Enter')
+  await modules.getByRole('button', { name: '绘图' }).click()
+  await expect(page).toHaveURL(/\/workspace\?draft=.*mode=graphing/)
+  await page.goBack()
+  await expect(prompt).toHaveValue('空间几何')
+  await page.goBack()
+  await expect(prompt).toHaveValue('继续这道题')
+  await expect.poll(() => page.evaluate(() => window.boardXml)).toBe(xml('A'))
+  expect(state.records).toHaveLength(5)
+})
+
+test('account menu dismisses with Escape and outside clicks', async ({ page }) => {
+  await mockServices(page)
+  await openGeometrySession(page)
+  const user = page.getByRole('button', { name: owner.name })
+  await user.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '账户设置' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(user).toHaveAttribute('aria-expanded', 'false')
+  await expect(user).toBeFocused()
+  await user.click()
+  await page.locator('.conversation-heading').click()
+  await expect(user).toHaveAttribute('aria-expanded', 'false')
+})
 
 test('conversation displays saved user and assistant messages after reload and session switching', async ({ page }) => {
   const state = await mockServices(page)
@@ -522,6 +569,65 @@ test('conversation remains readable when animation frames are paused', async ({ 
   }
 })
 
+test('long replies follow the bottom without pulling a reader away from earlier messages', async ({ page }) => {
+  const state = await mockServices(page)
+  const math = '$$\n' + 'x+'.repeat(60) + '1\n$$'
+  state.records[0].messages.push({ role: 'assistant', content: math + '\n\n' + '第一段内容。\n\n'.repeat(45) })
+  await replyWithText(page)
+  await openGeometrySession(page)
+  const chat = page.locator('.transcript')
+  const gap = () => chat.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  const send = async text => {
+    const prompt = page.getByLabel('描述你的问题')
+    await prompt.fill(text)
+    await prompt.press('Enter')
+    await expect(prompt).toBeEnabled()
+    await expect(chat.locator('.assistant').last()).toContainText('请确认需要标注哪些顶点。')
+  }
+  await expect.poll(gap).toBeLessThan(2)
+  const formula = chat.locator('.katex-display')
+  await expect(formula).toHaveCSS('overflow-y', 'hidden')
+  expect(await formula.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+  await chat.evaluate(el => { el.scrollTop = 80 })
+  await send('继续')
+  await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBe(80)
+  await chat.evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight - 24 })
+  await send('再补充一点')
+  await expect.poll(gap).toBeLessThan(2)
+})
+
+test('command previews follow pointer and keyboard focus and leave the saved XML alone', async ({ page }) => {
+  const state = await mockServices(page)
+  state.records[0].report.results = [
+    { command: 'A=(0,0)', status: 'ok', labels: ['A'], error: null },
+    { command: 'A=(1,4)', status: 'ok', labels: [], error: null },
+  ]
+  await openGeometrySession(page)
+  const row = page.locator('.log li').first()
+  const highlight = () => page.evaluate(() => window.highlighted)
+  await row.hover()
+  await expect.poll(highlight).toBe('A')
+  await page.locator('.conversation-heading').hover()
+  await expect.poll(highlight).toBe('')
+  await row.getByRole('button', { name: '复制' }).focus()
+  await expect.poll(highlight).toBe('A')
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(highlight).toBe('')
+  await page.locator('.log li').last().hover()
+  await expect.poll(highlight).toBe('A')
+  expect(await page.evaluate(() => window.boardXml)).toBe(xml('A'))
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.getByRole('button', { name: '画板', exact: true }).click()
+  await expect(row).toBeHidden()
+  expect((await page.locator('.board-frame').boundingBox()).height).toBeGreaterThan(170)
+  await page.getByRole('button', { name: /命令记录/ }).click()
+  await expect(row).toBeVisible()
+  await page.getByRole('button', { name: '专注画板' }).click()
+  await expect(page.locator('.board-frame')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(row).toBeVisible()
+})
+
 test('collapsing the sidebar widens the conversation and preserves the board and draft', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockServices(page)
@@ -559,6 +665,7 @@ test('the desktop divider resizes both panes and leaves the work intact', async 
   const mounts = await page.evaluate(() => window.boardMounts)
 
   await expect(divider).toBeVisible()
+  await expect(divider).toHaveAttribute('aria-valuenow', '36')
   const { x, y, width, height } = await divider.boundingBox()
   await page.mouse.move(x + width / 2, y + height / 2)
   await page.mouse.down()
@@ -583,6 +690,12 @@ test('the desktop divider resizes both panes and leaves the work intact', async 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(divider).toBeHidden()
   await expect(draft).toHaveValue('拖动时保留这条草稿')
+  await page.reload()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(divider).toHaveAttribute('aria-valuenow', '65')
+  await page.evaluate(() => localStorage.setItem('aiggb.conversation-share', 'invalid'))
+  await page.reload()
+  await expect(divider).toHaveAttribute('aria-valuenow', '36')
 })
 
 test('sidebar switches directly between drawings and creates a blank session in the chosen module', async ({ page }) => {
@@ -702,20 +815,56 @@ test('new drafts stay out of history until the first message, then save once wit
   expect(state.records).toHaveLength(6)
 })
 
-test('clearing from the board requires confirmation before it removes saved content', async ({ page }) => {
+test('focus and fit use the existing board, Escape exits one layer at a time', async ({ page }) => {
+  await mockServices(page)
+  await openGeometrySession(page)
+  const mounts = await page.evaluate(() => window.boardMounts)
+  await page.getByRole('button', { name: '专注画板' }).click()
+  await expect(page.locator('.conversation')).toBeHidden()
+  await expect.poll(() => page.evaluate(() => window.boardWidth)).toBeGreaterThan(1100)
+  await page.getByRole('button', { name: '图形居中适配' }).click()
+  expect(await page.evaluate(() => window.viewFitted)).toBe(true)
+  await page.getByRole('button', { name: '画板选项' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '退出专注' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.conversation')).toBeVisible()
+  expect(await page.evaluate(() => window.boardMounts)).toBe(mounts)
+  expect(await page.evaluate(() => window.boardXml)).toBe(xml('A'))
+})
+
+test('clearing just the board preserves chat and input, resetting the session clears both', async ({ page }) => {
   const state = await mockServices(page)
+  state.records[0].report.results = [{ command: 'A=(0,0)', status: 'ok', labels: ['A'], error: null }]
   await openGeometrySession(page)
   const transcript = page.locator('.transcript')
-  const clear = page.locator('.stage-tools').getByRole('button', { name: '清空', exact: true })
-  const dialog = page.getByRole('dialog', { name: '清空当前会话？' })
-  await clear.click()
+  const options = page.getByRole('button', { name: '画板选项' })
+  const prompt = page.getByLabel('描述你的问题')
+  await prompt.fill('保留草稿')
+  await options.click()
+  await page.getByRole('button', { name: '清空画板' }).click()
+  const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(clear).toBeFocused()
+  await expect(options).toBeFocused()
   await expect(transcript).toContainText('几何甲的问题')
   expect(await page.evaluate(() => window.boardXml)).toBe(xml('A'))
-  await clear.click()
+  await options.click()
+  await page.getByRole('button', { name: '清空画板' }).click()
   await dialog.getByRole('button', { name: '确认清空' }).click()
+  await expect.poll(() => state.records[0].report.boardXml).toBe('<geogebra><construction/></geogebra>')
+  await page.reload()
+  await expect(transcript).toContainText('几何甲的问题')
+  await expect(prompt).toHaveValue('保留草稿')
+  await expect(page.locator('.log')).toContainText('已清空画板')
+  await page.evaluate(next => window.editBoard(next), xml('A'))
+  await page.locator('.log code').hover()
+  expect(await page.evaluate(() => window.highlighted)).toBeFalsy()
+  await options.click()
+  await page.getByRole('button', { name: '重置整个会话' }).click()
+  await dialog.getByRole('button', { name: '确认重置' }).click()
+  await expect(prompt).toHaveValue('')
+  await expect(page.locator('.log code')).toHaveCount(0)
   await expect(transcript).not.toContainText('几何甲的问题')
   await expect.poll(() => state.records[0].messages).toEqual([])
   expect(await page.evaluate(() => window.boardXml)).toBe('<geogebra><construction/></geogebra>')

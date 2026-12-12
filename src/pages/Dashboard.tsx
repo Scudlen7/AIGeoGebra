@@ -1,6 +1,7 @@
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { AccountBar } from '../AccountBar'
+import { createConfirmation } from '../confirmation'
 import { Icon } from '../Icon'
 import { draftWorkspacePath, downloadJson, fetchSummary, readableError, sessionExport, workspacePath, type UsageSummary } from '../api'
 import { isCalculatorMode, modeDefinition, modeList } from '../modes'
@@ -84,6 +85,7 @@ export function Dashboard() {
   const [creating, setCreating] = createSignal(false)
   const [createError, setCreateError] = createSignal('')
   let createDialog!: HTMLDialogElement
+  const deletion = createConfirmation()
   let reminderDialog!: HTMLDialogElement
   let muteReminder!: HTMLInputElement
   const reminderOwner = authUser()?.id
@@ -201,7 +203,7 @@ export function Dashboard() {
 
   async function remove(item: SessionRecord) {
     const owner = authUser()?.id
-    if (!owner || updating() || !window.confirm('删除这条云端会话？')) return
+    if (!owner || updating()) return
     setUpdating(true)
     setActionError('')
     try {
@@ -328,7 +330,12 @@ export function Dashboard() {
                             <Show when={editing()} fallback={<div class="dashboard-session-actions">
                               <button class="btn ghost" type="button" disabled={updating()} onClick={() => { setDraftName(item.name || ''); setEditing(true) }}>重命名</button>
                               <button class="btn ghost" type="button" disabled={updating()} onClick={() => void exportSession(item)}>{updating() ? '处理中…' : '导出'}</button>
-                              <button class="btn ghost dashboard-delete" type="button" disabled={updating()} onClick={() => void remove(item)}>删除</button>
+                              <button class="btn ghost dashboard-delete" type="button" disabled={updating()} onClick={() => deletion.ask({
+                                title: '删除云端会话？',
+                                description: `将永久删除「${name()}」的对话和画板，无法撤销。`,
+                                action: '确认删除',
+                                onConfirm: () => void remove(item),
+                              })}>删除</button>
                             </div>}>
                               <form class="dashboard-session-actions" onSubmit={(event) => void rename(event, item)}>
                                 <input aria-label="新会话名称" value={draftName()} maxlength={80} disabled={updating()} onInput={(event) => setDraftName(event.currentTarget.value)} />
@@ -354,6 +361,7 @@ export function Dashboard() {
           </section>
         </div>
 
+        {deletion.dialog}
         <dialog class="dashboard-dialog" ref={reminderDialog} aria-labelledby="usage-reminder-title"
           aria-describedby="usage-reminder-description" onCancel={rememberUsageReminder}>
           <h2 id="usage-reminder-title">试用额度提醒</h2>

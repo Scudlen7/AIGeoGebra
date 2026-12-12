@@ -2,6 +2,7 @@ import { A, useLocation, useNavigate } from '@solidjs/router'
 import { Show, createEffect, createSignal, onCleanup, onMount, type ParentProps } from 'solid-js'
 import { authUser, loggedIn, pb } from './pb'
 import { Icon } from './Icon'
+import { MenuButton } from './MenuButton'
 import { SessionSidebar } from './SessionSidebar'
 import type { CalculatorMode } from './types'
 
@@ -20,7 +21,6 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
   const [mobile, setMobile] = createSignal(mobileLayout.matches)
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [collapsed, setCollapsed] = createSignal(sidebarStartsCollapsed())
-  const [open, setOpen] = createSignal(false)
   const [dark, setDark] = createSignal(document.documentElement.dataset.theme === 'dark')
   const hasSessions = () => loggedIn() && Boolean(props.workbenchMode)
   const overview = () => /^\/dashboard\/?$/i.test(location.pathname)
@@ -37,7 +37,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
     onCleanup(() => mobileLayout.removeEventListener('change', changeLayout))
   })
   createEffect(() => { document.documentElement.dataset.theme = dark() ? 'dark' : 'light' })
-  createEffect(() => { location.pathname; location.search; close(); setOpen(false) })
+  createEffect(() => { location.pathname; location.search; close() })
   onCleanup(() => menu?.close())
   function toggleTheme() {
     setDark(!dark())
@@ -66,7 +66,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
     main.focus()
     main.scrollIntoView({ block: 'start' })
   }
-  function logout() { pb.authStore.clear(); setOpen(false); close(); navigate('/') }
+  function logout() { pb.authStore.clear(); close(); navigate('/') }
   const links = () => <>
     <A href="/" end class="nav-item" activeClass="active" aria-label="首页" title="首页" onClick={close}><Icon name="triangle" /><span>首页</span></A>
     <Show when={loggedIn()} fallback={<A href="/try" class="nav-item" activeClass="active" aria-label="体验画板" title="体验画板" onClick={close}><Icon name="squares-four" /><span>体验画板</span></A>}>
@@ -105,7 +105,10 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <div class="topbar-gap" />
       <button class="icon-btn" aria-label={dark() ? '切换浅色' : '切换深色'} onClick={toggleTheme}><Icon name={dark() ? 'sun' : 'moon'} /></button>
       <Show when={loggedIn()} fallback={<div class="auth-links"><A href="/login">登录</A><A class="btn ghost" href="/register">{props.home ? '注册' : '创建账户'}<Show when={!props.home}><Icon name="arrow-right" /></Show></A></div>}>
-        <div class="user-menu"><button class="btn ghost" aria-expanded={open()} onClick={() => setOpen(!open())}>{String(authUser()?.name || '用户')}<Icon name="caret-down" /></button><Show when={open()}><div class="menu"><A href="/settings" onClick={() => setOpen(false)}>账户设置</A><button onClick={logout}>退出登录</button></div></Show></div>
+        <MenuButton class="user-menu" trigger={<><span>{String(authUser()?.name || '用户')}</span><Icon name="caret-down" /></>}>
+          <A href="/settings">账户设置</A>
+          <button type="button" onClick={logout}>退出登录</button>
+        </MenuButton>
       </Show>
     </header>
   </>

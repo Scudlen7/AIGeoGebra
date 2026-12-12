@@ -1,32 +1,37 @@
 import { createAutofocus } from '@solid-primitives/autofocus'
-import { writeClipboard } from '@solid-primitives/clipboard'
 import { createShortcut } from '@solid-primitives/keyboard'
 import { createResizeObserver } from '@solid-primitives/resize-observer'
 import { throttle } from '@solid-primitives/scheduled'
 import { makePersisted } from '@solid-primitives/storage'
-import { For, Show, createSignal, onCleanup, onMount, type Signal } from 'solid-js'
+import { For, Show, createMemo, createSignal, onCleanup, onMount, type Signal } from 'solid-js'
 import { AccountBar } from './AccountBar'
+import { CommandLog } from './CommandLog'
 import { Icon } from './Icon'
+import { MenuButton } from './MenuButton'
 import { ModelPicker } from './ModelPicker'
 import { blankCloud, fetchModels, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
-import { captureBoard, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, unmountBoard } from './board'
+import { captureBoard, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
 import { hasFailure, runTurn } from './chat'
+import { createConfirmation } from './confirmation'
 import { renderMarkdown } from './markdown'
 import { assistantText } from './assistant-text'
 import { isCalculatorMode, modeDefinition, modeList } from './modes'
 import { authUser, loggedIn, pb } from './pb'
 import { fetchProviders, personalModels, preferredModel } from './providers'
 import { emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readPendingCloud, readPendingSession, readDraft, writeDraft, sessionStorageKey, writePendingCloud } from './session'
-import type { AngleUnit, CalculatorMode, ChatTurn, ConstructionReport, ModeSession, SessionMap } from './types'
-
-const statusLabel = {
-  ok: '已执行',
-  failed: '失败',
-  skipped: '未执行',
-} as const
+import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound, ModeSession, SessionMap } from './types'
 
 const minimumConversationShare = 30
 const maximumConversationShare = 65
+const defaultConversationShare = 36
+type ClearScope = 'board' | 'session' | 'recover'
+
+function AssistantReply(props: { text: string }) {
+  return <>
+    <div class="assistant-label"><img src="/design/mark.svg" width="20" height="20" alt="" />数学助手</div>
+    <div class="md" innerHTML={renderMarkdown(props.text)} />
+  </>
+}
 
 function emptyCloudMap(): Record<CalculatorMode, CloudSession> {
   return {
@@ -58,28 +63,36 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [draft, setDraft] = createSignal('')
   const [running, setRunning] = createSignal(false)
   const [mobileView, setMobileView] = createSignal<'chat' | 'board'>('chat')
-  const [conversationShare, setConversationShare] = createSignal(100 / 2.3)
+  const [conversationShare, setConversationShare] = makePersisted<number, Signal<number>>(createSignal(defaultConversationShare), {
+    name: 'aiggb.conversation-share',
+    deserialize: (data) => {
+      const share = Number(data)
+      return share >= minimumConversationShare && share <= maximumConversationShare ? share : defaultConversationShare
+    },
+  })
   const [error, setError] = createSignal('')
   const [syncNote, setSyncNote] = createSignal({ ok: false, text: '' })
   const [pendingModes, setPendingModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
   const [retryModes, setRetryModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
   const [syncing, setSyncing] = createSignal(false)
-  const [report, setReport] = createSignal<ConstructionReport | null>(null)
-  const [attempts, setAttempts] = createSignal(0)
-  const [copied, setCopied] = createSignal('')
+  const [focused, setFocused] = createSignal(false)
+  const [keyboard, setKeyboard] = createSignal(false)
+  const [softCanvas, setSoftCanvas] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.soft-canvas' })
   const [frame, setFrame] = createSignal<HTMLDivElement>()
   const [showAxes, setShowAxes] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.axes' })
-  const [showCommands, setShowCommands] = makePersisted<boolean, Signal<boolean>>(createSignal(true), { name: 'aiggb.commands' })
   const [angleUnit, setAngleUnit] = makePersisted<AngleUnit, Signal<AngleUnit>>(createSignal<AngleUnit>('degree'), {
     name: 'aiggb.angle',
   })
   let host: HTMLDivElement | undefined
   let dividerGrabOffset = 0
   let inputEl: HTMLTextAreaElement | undefined
-  let clearDialog!: HTMLDialogElement
-  let recoverAfterClear = false
+  const confirmation = createConfirmation()
+  let transcript!: HTMLDivElement
+  let messagesEl!: HTMLDivElement
+  let followMessages = true
+  let lastBottom = 0
+  let focusButton!: HTMLButtonElement
   let controller: AbortController | undefined
-  let copyTimer: number | undefined
   let loadGeneration = 0
   let modelGeneration = 0
   let cloudGeneration = 0
@@ -107,6 +120,13 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   }
   const messagesFor = (id: CalculatorMode) => (loggedIn() ? cloudSlots()[id]?.messages ?? [] : (sessions()[id] ?? emptySession()).messages)
   const shownName = () => cloudSlots()[activeMode()]?.name || (activeSession().id ? '未命名会话' : '新会话')
+  const rounds = createMemo<CommandRound[]>(() => {
+    const report = activeSession().report
+    if (report?.timeline) return report.timeline
+    // Legacy snapshots only identify the latest batch, not its conversation turn.
+    return report?.results.length ? [{ turn: 0, batches: [report.results] }] : []
+  })
+  const hasGraphics = () => Boolean(current().applet?.showToolBar)
 
   const requestModel = () => preferredModel(models(), authUser()?.model)
   const canUseModel = () => Boolean(requestModel()) && !savingModel()
@@ -115,14 +135,27 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const resizeThrottled = throttle((width: number, height: number) => resizeBoard(width, height), 120)
 
   createResizeObserver(frame, (_, board) => resizeThrottled(board.clientWidth, board.clientHeight))
+  createResizeObserver(() => [transcript, messagesEl], () => {
+    if (!transcript.clientHeight) return
+    lastBottom = transcript.scrollHeight - transcript.clientHeight
+    if (followMessages) transcript.scrollTop = lastBottom
+  })
   createAutofocus(() => (boardReady() ? inputEl : undefined))
   createShortcut(['Escape'], () => {
+    if (document.querySelector('dialog[open]')) return
+    if (focused()) {
+      setFocused(false)
+      focusButton.focus()
+      return
+    }
     controller?.abort()
     renderDraft.clear()
     setDraft('')
     setRunning(false)
   }, { preventDefault: false })
-  createShortcut(['Control', 'Enter'], () => void submit())
+  createShortcut(['Control', 'Enter'], () => {
+    if (!focused() && !document.querySelector('dialog[open]')) void submit()
+  })
 
   function patchSession(id: CalculatorMode, patch: Partial<ModeSession>) {
     setSessions((currentSessions) => {
@@ -174,7 +207,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const xml = captureBoard()
     const previous = owner ? cloudSlots()[activeMode()]?.report : sessions()[activeMode()]?.report
     if (!xml || xml === previous?.boardXml) return
-    const next = { results: previous?.results ?? [], hint: previous?.hint ?? '', objects: listObjects(), boardXml: xml }
+    const next = { results: [], hint: '', ...previous, objects: listObjects(), boardXml: xml }
     if (owner !== ownerId()) {
       if (!owner) patchSession(activeMode(), { report: next })
       else {
@@ -187,7 +220,6 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       return
     }
     patchWorkspace(activeMode(), { report: next })
-    setReport(next)
   }
 
   function scheduleSync(target = activeMode()) {
@@ -275,7 +307,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const definition = modeDefinition(target)
     setBoardReady(false)
     setBoardError('')
-    setReport(null)
+    setKeyboard(false)
     if (!definition.ready || !definition.applet) {
       unmountBoard()
       return
@@ -297,7 +329,6 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
           const restored = restoreCommands(commands, target, { angleUnit: unit(), enforceAngle: false })
           if (hasFailure(restored)) throw new Error('旧会话的作图未能完整恢复，请查看命令并重新作图')
         }
-        setReport(saved)
       }
       if (target === 'geometry' && generation === loadGeneration) setCoordinateSystem(showAxes())
       loadedOwner = owner
@@ -339,7 +370,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     setDraft('')
     setError('')
     setSyncNote({ ok: false, text: '' })
-    setAttempts(0)
+    followMessages = true
     setRunning(false)
     setMode(next)
     props.onTrialModeChange?.(next)
@@ -463,7 +494,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       setSyncing(false)
       setRunning(false)
       setDraft('')
-      setReport(null)
+      followMessages = true
       setError('')
       setBoardReady(false)
       setSyncNote({ ok: false, text: '' })
@@ -499,7 +530,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     unmountBoard()
   })
 
-  function clearConstruction() {
+  function clearConstruction(scope: ClearScope) {
     const id = activeMode()
     turnGeneration += 1
     controller?.abort()
@@ -510,35 +541,32 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       resetBoard()
       if (id === 'geometry') setCoordinateSystem(showAxes())
     }
-    patchWorkspace(id, emptySession())
+    if (scope === 'board') {
+      const timeline = rounds().map(round => ({ ...round, archived: true }))
+      patchWorkspace(id, { report: { results: [], hint: '', objects: [], timeline } })
+    } else {
+      patchWorkspace(id, emptySession())
+      followMessages = true
+    }
     setDraft('')
-    setReport(null)
-    setAttempts(0)
     setError('')
     setRunning(false)
+    if (scope === 'recover') setBoardReady(true)
     captureWorkspace()
     void syncCloud(id)
+    if (scope === 'recover') void loadBoard(id)
   }
 
-  function requestClear(recover = false) {
-    recoverAfterClear = recover
-    clearDialog.showModal()
-  }
-
-  async function confirmClear() {
-    clearDialog.close()
-    const id = activeMode()
-    const recover = recoverAfterClear
-    if (recover) setBoardReady(true)
-    clearConstruction()
-    if (recover) await loadBoard(id)
-  }
-
-  async function copyCommand(command: string) {
-    await writeClipboard(command)
-    setCopied(command)
-    window.clearTimeout(copyTimer)
-    copyTimer = window.setTimeout(() => setCopied(''), 1200)
+  function requestClear(scope: ClearScope) {
+    const description = scope === 'board'
+      ? '将移除画板上的所有对象。对话、草稿和命令记录会保留。'
+      : '将清空当前会话的对话、草稿、命令记录和画板。'
+    confirmation.ask({
+      title: scope === 'board' ? '清空画板？' : '重置整个会话？',
+      description: description + (activeSession().id ? '此操作会同步到云端，无法撤销。' : '此操作无法撤销。'),
+      action: scope === 'session' ? '确认重置' : '确认清空',
+      onConfirm: () => clearConstruction(scope),
+    })
   }
 
   function setInput(input: string) {
@@ -564,13 +592,14 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const owner = ownerId()
     const isCurrent = () => generation === turnGeneration && owner === ownerId() && id === activeMode()
     const history: ChatTurn[] = [...activeSession().messages, { role: 'user', content: text }]
+    const turn = history.filter(message => message.role === 'user').length
+    const previousRounds = rounds()
+    const batches: CommandRound['batches'] = []
     const turnUnit = unit()
     let streamedText = ''
     let completed = false
     patchWorkspace(id, { messages: history, input: '', ...(id === 'scientific' ? { angleUnit: turnUnit } : {}) })
     setDraft('')
-    setReport(null)
-    setAttempts(0)
     setError('')
     setSyncNote({ ok: false, text: '' })
     setRunning(true)
@@ -591,10 +620,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         onReport: (next) => {
           if (!isCurrent() || requestController.signal.aborted) return
           const boardXml = captureBoard()
-          const saved = { ...next, ...(boardXml ? { boardXml } : {}) }
-          setReport(saved)
-          patchWorkspace(id, { report: saved })
-          setAttempts((count) => count + 1)
+          batches.push(next.results)
+          const timeline = [{ turn, batches: [...batches] }, ...previousRounds]
+          patchWorkspace(id, { report: { ...next, timeline, ...(boardXml ? { boardXml } : {}) } })
         },
       })
       if (!isCurrent()) return
@@ -648,7 +676,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const showExamples = () => emptyConversation() && !activeSession().id && !activeSession().input.trim()
 
   return (
-    <div class="shell workbench" data-mode={activeMode()}>
+    <div class="shell workbench" classList={{ 'board-focused': focused() }} data-mode={activeMode()}>
       <AccountBar workbenchMode={activeMode()} sessionId={activeSession().id}>
         <div class="workspace-head">
           <div class="workspace-identity">
@@ -664,22 +692,25 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               </button>
             </Show>
           </div>
-          <nav class="modes" aria-label={props.onModeChange ? '会话模块' : '计算器模式'}>
-            <For each={modeList}>
-              {(item) => (
-                <button
-                  type="button"
-                  classList={{ active: activeMode() === item.id }}
-                  aria-pressed={activeMode() === item.id}
-                  disabled={running()}
-                  title={props.onModeChange && activeMode() !== item.id ? `查看${item.label}会话` : item.label}
-                  onClick={() => void switchMode(item.id)}
-                >
-                  {item.label}
-                </button>
-              )}
-            </For>
-          </nav>
+          <Show when={props.onModeChange} fallback={
+            <nav class="modes" aria-label="计算器模式">
+              <For each={modeList}>{(item) => (
+                <button type="button" classList={{ active: activeMode() === item.id }} aria-pressed={activeMode() === item.id}
+                  disabled={running()} onClick={() => void switchMode(item.id)}>{item.label}</button>
+              )}</For>
+            </nav>
+          }>
+            <nav class="session-modes" aria-label="会话模块">
+              <span class="mode-badge"><Icon name={current().icon} />{current().label}</span>
+              <MenuButton class="new-module" label="新建其他模块会话" disabled={running() || !workspaceReady()}
+                trigger={<><span aria-hidden="true">＋</span><span>新建会话</span><Icon name="caret-down" /></>}>
+                <p>新建其他模块会话</p>
+                <For each={modeList.filter(item => item.id !== activeMode())}>{(item) => (
+                  <button type="button" onClick={() => void switchMode(item.id)}><Icon name={item.icon} />{item.label}</button>
+                )}</For>
+              </MenuButton>
+            </nav>
+          </Show>
         </div>
       </AccountBar>
 
@@ -699,35 +730,34 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               </div>
             </Show>
 
-            <div class="transcript">
-              <Show when={activeMode()} keyed>
-                {(id) => (
-                    <For each={messagesFor(id)}>
-                      {(message) => (
-                        <article class={message.role}>
-                          <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
-                            <div class="assistant-label"><Icon name="function" />数学助手</div><div class="md" innerHTML={renderMarkdown(assistantText(message.content))} />
-                          </Show>
-                        </article>
-                      )}
-                    </For>
-                )}
-              </Show>
-              <Show when={draft()}>
-                <article class="assistant" aria-label="数学助手">
-                  <div class="md" innerHTML={renderMarkdown(draft())} />
-                </article>
-              </Show>
-              <Show when={error()}>
-                <p class="banner" role="alert">{error()}</p>
-              </Show>
-              <Show when={!loadingModels() && !savingModel() && !requestModel()}>
-                <p class="model-hint">
-                  {loggedIn()
-                    ? (models().length ? '请先选择一个模型。' : <>请在 <a href="/settings/models">模型偏好</a> 中添加供应商并选择模型。</>)
-                    : <>你可以直接使用画板，也可以<a href="/login">登录</a>后配置自己的数学助手。</>}
-                </p>
-              </Show>
+            <div class="transcript" ref={transcript} onScroll={() => {
+              // A queued scroll event can run just after the next chunk changed the layout.
+              if (transcript.clientHeight) followMessages = lastBottom - transcript.scrollTop <= 64
+            }}>
+              <div class="message-list" ref={messagesEl}>
+                <For each={messagesFor(activeMode())}>{(message) => (
+                  <article class={message.role}>
+                    <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
+                      <AssistantReply text={assistantText(message.content)} />
+                    </Show>
+                  </article>
+                )}</For>
+                <Show when={draft()}>
+                  <article class="assistant" aria-label="数学助手">
+                    <AssistantReply text={draft()} />
+                  </article>
+                </Show>
+                <Show when={error()}>
+                  <p class="banner" role="alert">{error()}</p>
+                </Show>
+                <Show when={!loadingModels() && !savingModel() && !requestModel()}>
+                  <p class="model-hint">
+                    {loggedIn()
+                      ? (models().length ? '请先选择一个模型。' : <>请在 <a href="/settings/models">模型偏好</a> 中添加供应商并选择模型。</>)
+                      : <>你可以直接使用画板，也可以<a href="/login">登录</a>后配置自己的数学助手。</>}
+                  </p>
+                </Show>
+              </div>
             </div>
 
             <form class="composer"
@@ -816,7 +846,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
           onKeyDown={resizeWithKeyboard}
         />
 
-        <section class="stage" aria-labelledby="board-title">
+        <section class="stage" classList={{ 'soft-canvas': softCanvas() }} aria-labelledby="board-title">
           <div class="stage-tools">
             <h2 id="board-title" class="stage-label"><Icon name={current().icon} />{current().label}画板</h2>
             <Show when={activeMode() === 'geometry'}>
@@ -825,6 +855,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 class="btn ghost"
                 classList={{ active: showAxes() }}
                 aria-pressed={showAxes()}
+                aria-label={showAxes() ? '隐藏坐标系' : '显示坐标系'}
+                title={showAxes() ? '隐藏坐标系' : '显示坐标系'}
                 disabled={!boardReady()}
                 onClick={() => {
                   const next = !showAxes()
@@ -832,7 +864,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   setCoordinateSystem(next)
                 }}
               >
-                {showAxes() ? '隐藏坐标系' : '显示坐标系'}
+                <Icon name="axes" /><span>坐标系</span>
               </button>
             </Show>
             <Show when={activeMode() === 'scientific'}>
@@ -852,10 +884,26 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 {unit() === 'radian' ? '弧度' : '角度'}
               </button>
             </Show>
-            <button type="button" class="btn ghost" classList={{ active: showCommands() }} aria-pressed={showCommands()} onClick={() => setShowCommands((value) => !value)}>
-              {showCommands() ? `隐藏${current().logLabel}` : `显示${current().logLabel}`}
+            <Show when={hasGraphics()}>
+              <button type="button" class="btn ghost" aria-label="图形居中适配" title="图形居中适配"
+                disabled={!boardReady()} onClick={() => getApi()?.showAllObjects?.()}>
+                <Icon name="fit" /><span>适配</span>
+              </button>
+            </Show>
+            <button type="button" class="btn ghost focus-board" ref={focusButton} aria-pressed={focused()}
+              aria-label={focused() ? '退出专注' : '专注画板'} title={focused() ? '退出专注 (Esc)' : '专注画板'}
+              onClick={() => setFocused(!focused())}>
+              <Icon name={focused() ? 'collapse' : 'expand'} /><span>{focused() ? '退出专注' : '专注'}</span>
             </button>
-            <button type="button" class="btn ghost board-clear" onClick={() => requestClear()} disabled={running() || !boardReady()}>清空</button>
+            <MenuButton class="board-options" label="画板选项" trigger={<Icon name="more" />}>
+              <button type="button" disabled={!boardReady()} aria-pressed={keyboard()} onClick={() => {
+                setKeyboard(!keyboard())
+                setKeyboardOnFocus(keyboard())
+              }}>输入时显示软键盘</button>
+              <button type="button" class="night-option" aria-pressed={softCanvas()} onClick={() => setSoftCanvas(!softCanvas())}>夜间柔和画布</button>
+              <button type="button" disabled={running() || !boardReady()} onClick={() => requestClear('board')}>清空画板（保留对话）</button>
+              <button type="button" class="board-clear" disabled={running() || !boardReady()} onClick={() => requestClear('session')}>重置整个会话</button>
+            </MenuButton>
           </div>
           <div class="board-frame" ref={setFrame}>
             <div class="board-host" ref={host} />
@@ -866,7 +914,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 <Show when={boardError()}>
                   <button class="btn ghost" type="button" onClick={retryBoard}>重新加载</button>
                   <Show when={getApi()}>
-                    <button class="btn ghost" type="button" onClick={() => requestClear(true)}>清空并重新开始</button>
+                    <button class="btn ghost" type="button" onClick={() => requestClear('recover')}>清空并重新开始</button>
                   </Show>
                 </Show>
               </div>
@@ -876,61 +924,11 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             </Show>
           </div>
 
-          <Show when={showCommands()}>
-            <div class="log">
-              <div class="log-head">
-                <h2>{current().logLabel}</h2>
-                <Show when={attempts() > 1 && !hasFailure(report())}>
-                  <span>已自动修改并重新执行</span>
-                </Show>
-                <Show when={report()}>
-                  {(currentReport) => <span>{currentReport().objects.length} 个对象</span>}
-                </Show>
-              </div>
-              <Show when={report()} fallback={<p class="empty">{current().logLabel}执行后会显示在这里。</p>}>
-                {(currentReport) => (
-                  <ol>
-                    <For each={currentReport().results}>
-                      {(item) => (
-                        <li class={item.status}>
-                          <div>
-                            <code>{item.command}</code>
-                            <span class="row-end">
-                              <span>{statusLabel[item.status]}</span>
-                              <button
-                                type="button"
-                                class="btn ghost copy"
-                                classList={{ copied: copied() === item.command }}
-                                onClick={() => void copyCommand(item.command)}
-                              >
-                                {copied() === item.command ? '已复制' : '复制'}
-                              </button>
-                            </span>
-                          </div>
-                          <Show when={item.value}>
-                            <p class="value">{item.value}</p>
-                          </Show>
-                          <Show when={item.error}>
-                            <p>{item.error}</p>
-                          </Show>
-                        </li>
-                      )}
-                    </For>
-                  </ol>
-                )}
-              </Show>
-            </div>
-          </Show>
+          <CommandLog label={current().logLabel} rounds={rounds()} messages={messagesFor(activeMode())}
+            objectCount={activeSession().report?.objects?.length ?? 0} preview={hasGraphics() && boardReady()} />
         </section>
       </main>
-      <dialog class="dashboard-dialog" ref={clearDialog} aria-labelledby="clear-workspace-title" aria-describedby="clear-workspace-description">
-        <h2 id="clear-workspace-title">清空当前会话？</h2>
-        <p id="clear-workspace-description" class="dialog-copy">这会删除当前会话的对话、草稿和画板内容，且无法撤销。{loggedIn() && activeSession().id ? '清空后会同步到云端。' : ''}</p>
-        <div class="dashboard-dialog-actions">
-          <button class="btn ghost" type="button" autofocus onClick={() => clearDialog.close()}>取消</button>
-          <button class="btn danger" type="button" onClick={() => void confirmClear()}>确认清空</button>
-        </div>
-      </dialog>
+      {confirmation.dialog}
       <footer class="workspace-footer"><span>{loggedIn() ? (activeSession().id ? '登录会话 · 自动保存到云端' : '本机草稿 · 发送消息后保存到云端') : '访客模式 · 会话保存在本机'}</span></footer>
     </div>
   )
