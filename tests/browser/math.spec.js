@@ -27,9 +27,12 @@ for (const mode of Object.keys(labels)) {
     if (mode === 'geometry') {
       test('wheel zooms on first hover without a board click', async () => {
         const input = page.locator('.conversation textarea')
+        const canvas = page.locator('.board-host .EuclidianPanel canvas').first()
         const scale = () => page.evaluate(() => JSON.parse(window.__aiggb.getApi().getViewProperties()).invXscale)
+        // The initial drawer collapse changes the viewport and focuses the canvas.
+        await expect.poll(() => canvas.evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(450)
         await input.focus()
-        await page.locator('.board-host .EuclidianPanel canvas').first().hover()
+        await canvas.hover()
         await expect(input).toBeFocused()
         const initial = await scale()
         await page.mouse.wheel(0, -120)
