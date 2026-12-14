@@ -1059,7 +1059,15 @@ em {
   color:var(--muted)
 }
 .dashboard-dialog .check {
-  margin-bottom:var(--s4)
+  display:flex;
+  align-items:center;
+  gap:var(--s2);
+  width:fit-content;
+  margin-bottom:var(--s4);
+  cursor:pointer
+}
+.dashboard-dialog .check input {
+  margin:0
 }
 input,select {
   border:1px solid var(--border);

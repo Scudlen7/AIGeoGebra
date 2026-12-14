@@ -25,6 +25,20 @@ for (const mode of Object.keys(labels)) {
     })
     test.afterAll(async () => { await context?.close() })
     if (mode === 'geometry') {
+      test('wheel zooms on first hover without a board click', async () => {
+        const input = page.locator('.conversation textarea')
+        const scale = () => page.evaluate(() => JSON.parse(window.__aiggb.getApi().getViewProperties()).invXscale)
+        await input.focus()
+        await page.locator('.board-host .EuclidianPanel canvas').first().hover()
+        await expect(input).toBeFocused()
+        const initial = await scale()
+        await page.mouse.wheel(0, -120)
+        await expect.poll(scale).toBeLessThan(initial)
+        await page.mouse.wheel(0, 120)
+        await expect.poll(scale).toBeCloseTo(initial, 6)
+        await expect(input).toBeFocused()
+      })
+
       test('dynamic construction moves, measures and retains its teaching styles after restore', async () => {
         const report = await page.evaluate(async () => {
           const board = await import('/src/board.ts')

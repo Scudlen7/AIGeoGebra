@@ -723,6 +723,18 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     }
   }
 
+  function onBoardWheel(event: WheelEvent) {
+    const canvas = event.target
+    if (!(canvas instanceof HTMLCanvasElement) || !canvas.closest('.EuclidianPanel')) return
+    if (event.defaultPrevented || !event.cancelable || !event.deltaY || event.shiftKey || event.metaKey || event.ctrlKey) return
+    // GeoGebra accepts Shift+wheel without focus. Retry only an unhandled scroll so the composer keeps focus.
+    const handled = !canvas.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true, cancelable: true, shiftKey: true, altKey: event.altKey,
+      clientX: event.clientX, clientY: event.clientY, deltaY: event.deltaY, deltaMode: event.deltaMode,
+    }))
+    if (handled) event.preventDefault()
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
@@ -1102,7 +1114,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
             </MenuButton>
           </div>
           <div class="board-frame" ref={setFrame}>
-            <div class="board-host" ref={host} onPointerDown={event => {
+            <div class="board-host" ref={host} onWheel={onBoardWheel} onPointerDown={event => {
               const handle = (event.target as Element).closest('.gwt-SplitLayoutPanel-VDragger')
               handle?.closest('.portrait')?.classList.add('expanded-tools')
             }} />
