@@ -199,6 +199,15 @@ test('dashboard reminds users about trial limits until they dismiss it for today
   await signIn(page)
   const reminder = page.getByRole('dialog', { name: '试用额度提醒' })
   await expect(reminder).toBeVisible()
+  const alignment = await reminder.getByLabel('今日不再提醒').evaluate(input => {
+    const box = input.getBoundingClientRect()
+    const text = document.createRange()
+    text.selectNodeContents(input.nextSibling)
+    const label = text.getBoundingClientRect()
+    return { gap: label.left - box.right, offset: Math.abs(label.top + label.height / 2 - box.top - box.height / 2) }
+  })
+  expect(alignment.gap).toBeGreaterThanOrEqual(6)
+  expect(alignment.offset).toBeLessThanOrEqual(2)
   await expect(reminder.getByRole('link', { name: '前往模型偏好' })).toHaveAttribute('href', '/settings/models')
   await reminder.getByRole('button', { name: '关闭' }).click()
   await page.reload()
