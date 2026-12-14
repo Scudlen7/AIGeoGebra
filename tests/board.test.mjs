@@ -297,15 +297,50 @@ test('drawing controls use validated API calls, including on command replay', as
   assert.deepEqual(calls, [['setAnimating','P',true]])
 })
 
-test('fit skips empty boards and pads both axes after measuring the fitted view', async () => {
+test('fit uses visible geometry and canvas dimensions, never the previous viewport', async () => {
   const { fake } = await mount()
   let bounds
-  fake.getViewProperties = () => JSON.stringify({ xMin: 0, yMin: 0, width: 100, height: 50, invXscale: .1, invYscale: .1 })
+  const points = { A: [0, 0], B: [10, 5], C: [1e11, 2e11], D: [NaN, NaN] }
+  fake.getObjectType = () => 'point'
+  fake.getVisible = name => name !== 'C'
+  fake.getXcoord = name => points[name][0]
+  fake.getYcoord = name => points[name][1]
+  let width = 100
+  fake.getViewProperties = () => JSON.stringify({ width, height: 50, xMin: -5e11, yMin: -1e11, invXscale: 1e10, invYscale: 1e10 })
   fake.setCoordSystem = (...args) => { bounds = args }
   board.fitBoard()
   assert.equal(bounds, undefined)
-  fake.evalCommand('A=(0,0)')
+  for (const [name, coords] of Object.entries(points)) fake.evalCommand(name + '=(' + coords + ')')
+  for (let i = 0; i < 5; i++) {
+    board.fitBoard()
+    assert.deepEqual(bounds, [-1, 11, -.5, 5.5])
+  }
+  width = 50
+  points.B = [20, 4]
   board.fitBoard()
-  await new Promise(resolve => setTimeout(resolve, 250))
-  assert.deepEqual(bounds, [-1, 11, -.5, 5.5])
+  assert.deepEqual(bounds, [-2, 22, -10, 14])
+})
+
+test('repeated fits of a function and its intersections stay centered after zooming', async () => {
+  const { fake } = await mount(undefined, 'graphing')
+  const types = { f: 'function', g: 'line', A: 'point', B: 'point' }
+  fake.getAllObjectNames = () => Object.keys(types)
+  fake.getObjectType = name => types[name]
+  fake.getXcoord = fake.getYcoord = name => name === 'A' ? -1 : 2
+  fake.getValue = expression => ({ 'x(Extremum(f,-1,2))': 0, 'f(0)': -2 })[expression] ?? NaN
+  fake.showAllObjects = () => assert.fail('unbounded functions cannot be fitted from the old viewport')
+  let view = { width: 600, height: 400, xMin: -5e11, yMin: -1e11, invXscale: 1e9, invYscale: 1e9 }
+  fake.getViewProperties = () => JSON.stringify(view)
+  fake.setCoordSystem = (xMin, xMax, yMin, yMax) => {
+    view = { ...view, xMin, yMin, invXscale: (xMax - xMin) / view.width, invYscale: (yMax - yMin) / view.height }
+  }
+  board.fitBoard()
+  const first = view
+  assert.ok(first.xMin < -2 && first.yMin < -2 && first.yMin > -4)
+  assert.ok(Math.abs(first.invXscale - first.invYscale) < 1e-10)
+  for (let i = 0; i < 6; i++) board.fitBoard()
+  assert.deepEqual(view, first)
+  view = { ...view, xMin: 50, yMin: 60, invXscale: .001, invYscale: .001 }
+  board.fitBoard()
+  assert.deepEqual(view, first)
 })

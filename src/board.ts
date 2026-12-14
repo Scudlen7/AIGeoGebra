@@ -16,6 +16,8 @@ type GgbApi = {
   getCommandString: (name: string, localized?: boolean) => string
   getValueString: (name: string, localized?: boolean) => string
   getValue?: (name: string) => number
+  getXcoord?: (name: string) => number
+  getYcoord?: (name: string) => number
   setLineStyle: (name: string, style: number) => void
   setLineThickness: (name: string, width: number) => void
   setColor: (name: string, red: number, green: number, blue: number) => void
@@ -381,22 +383,116 @@ function closeDrawer() {
   }, 350)
 }
 
+const DEFAULT_FIT_SPAN = 8
+
 export function fitBoard(paddingRatio = .1) {
-  if (!api || !readNames().length || isProbabilityBoard() || activeAppName === 'scientific') return
-  api.showAllObjects?.()
-  if (!api.getViewProperties || !api.setCoordSystem || activeAppName === '3d') return
-  // showAllObjects animates the viewport. Read the final bounds after it settles.
   cancelFit()
   const target = api
-  fitTimer = window.setTimeout(() => {
-    if (api !== target || !target.getViewProperties || !target.setCoordSystem) return
-    const { xMin, yMin, width, height, invXscale, invYscale } = JSON.parse(target.getViewProperties())
-    const w = width * invXscale
-    const h = height * invYscale
-    if (w > 0 && h > 0 && Number.isFinite(xMin + yMin + w + h)) {
-      target.setCoordSystem(xMin - w * paddingRatio, xMin + w * (1 + paddingRatio), yMin - h * paddingRatio, yMin + h * (1 + paddingRatio))
+  if (!target || isProbabilityBoard() || activeAppName === 'scientific') return
+  const names = readNames()
+  if (!names.length) return
+  if (activeAppName === '3d' || !target.getViewProperties || !target.setCoordSystem) {
+    target.showAllObjects?.()
+    return
+  }
+  const { width, height } = JSON.parse(target.getViewProperties())
+  if (!(width > 0 && height > 0)) return
+  const bounds = drawingBounds(target, names)
+  if (!bounds) return target.showAllObjects?.()
+  const { left, right, bottom, top, hasFunctions, needsContext } = bounds
+  const margin = hasFunctions ? Math.max(.2, paddingRatio) : paddingRatio
+  const units = Math.max((right - left) / width, (top - bottom) / height) * (1 + 2 * margin)
+  // A single point or unmarked function needs context even when its bounds have zero area.
+  const scale = !units || needsContext ? Math.max(units, DEFAULT_FIT_SPAN / Math.min(width, height)) : units
+  const cx = (left + right) / 2, cy = (bottom + top) / 2
+  const dx = width * scale / 2, dy = height * scale / 2
+  target.setCoordSystem(cx - dx, cx + dx, cy - dy, cy + dy)
+}
+
+// showAllObjects samples functions across the previous view. Feeding that range
+// back into a parabola on each click makes the next view grow quadratically.
+function drawingBounds(target: GgbApi, names: string[]) {
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity
+  function include(x: number, y: number, radius = 0) {
+    if (!Number.isFinite(x + y + radius)) return
+    left = Math.min(left, x - radius)
+    right = Math.max(right, x + radius)
+    bottom = Math.min(bottom, y - radius)
+    top = Math.max(top, y + radius)
+  }
+  const value = (expression: string) => {
+    try { return target.getValue?.(expression) ?? NaN }
+    catch { return NaN } // Some calculator modes restrict construction commands.
+  }
+  const point = (expression: string, radius = 0) => include(value(`x(${expression})`), value(`y(${expression})`), radius)
+  const functions: string[] = []
+  const lines: string[] = []
+  for (const name of names) {
+    if (target.getVisible?.(name) === false) continue
+    const type = target.getObjectType(name)
+    if (type === 'point') {
+      include(target.getXcoord?.(name) ?? NaN, target.getYcoord?.(name) ?? NaN)
+      continue
     }
-  }, 220)
+    // Only interpolate object labels into read-only GeoGebra expressions.
+    if (!/^[\p{L}][\p{L}\p{N}_'{}]*$/u.test(name)) continue
+    switch (type) {
+      case 'function': functions.push(name); break
+      case 'line': lines.push(name); break
+      case 'parabola': point(`Vertex(${name})`); break
+      case 'circle': point(`Center(${name})`, value(`Radius(${name})`)); break
+      case 'ellipse': point(`Center(${name})`, value(`SemiMajorAxisLength(${name})`)); break
+      case 'segment':
+      case 'ray':
+        point(`Point(${name},0)`)
+        if (type === 'segment') point(`Point(${name},1)`)
+        break
+    }
+  }
+  const x0 = left, x1 = right
+  const mid = left === Infinity ? 0 : (left + right) / 2
+  for (const name of lines) {
+    // The graphing calculator supports Intersect but not ClosestPoint.
+    const y = value(`${name}(${mid})`)
+    if (Number.isFinite(y)) include(mid, y)
+    else include(value(`x(Intersect(${name},xAxis))`), bottom === Infinity ? 0 : (bottom + top) / 2)
+  }
+  const bracketed = x0 < x1
+  const reach = DEFAULT_FIT_SPAN * 8
+  for (const name of functions) {
+    const at = (x: number) => value(`${name}(${x})`)
+    const y = at(mid)
+    // Search between marked points. Leave room for both branches around the vertex.
+    if (bracketed || Math.abs(y) > DEFAULT_FIT_SPAN / 2) {
+      const start = bracketed ? x0 : mid - reach
+      const end = bracketed ? x1 : mid + reach
+      const x = value(`x(Extremum(${name},${start},${end}))`)
+      const extremum = x >= start && x <= end ? at(x) : NaN
+      if (Number.isFinite(extremum)) {
+        const radius = bracketed ? Math.max(x - x0, x1 - x) : 0
+        include(x - radius, extremum)
+        include(x + radius, extremum)
+        continue
+      }
+    }
+    if (Number.isFinite(y)) {
+      include(mid, y)
+      continue
+    }
+    // Skip poles and gaps in the domain without using the current zoom.
+    for (let step = 1; step <= reach; step *= 2) {
+      const x = [mid + step, mid - step].find(x => Number.isFinite(at(x)))
+      if (x === undefined) continue
+      include(x, at(x))
+      break
+    }
+  }
+  if (left === Infinity) {
+    if (!functions.length && !lines.length) return
+    include(0, 0)
+  }
+  const hasFunctions = functions.length > 0
+  return { left, right, bottom, top, hasFunctions, needsContext: hasFunctions && !bracketed }
 }
 
 function cancelFit() {
