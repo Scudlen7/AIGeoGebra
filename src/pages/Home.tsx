@@ -2,6 +2,7 @@ import { A, Navigate, useNavigate, useSearchParams } from '@solidjs/router'
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
+import { LiquidTitle } from './LiquidTitle'
 import { draftWorkspacePath, workspacePath } from '../api'
 import { isCalculatorMode, modeList } from '../modes'
 import { loggedIn } from '../pb'
@@ -77,6 +78,7 @@ function CircleExample() {
         <label for="landing-angle">调整圆心角 ∠BOP</label>
         <span class="landing-angle-value" aria-hidden="true">θ = {angle()}°</span>
         <input aria-label="调整圆心角 ∠BOP" id="landing-angle" type="range" min="15" max="165" value={angle()}
+          style={{ '--progress': (angle() - 15) / 150 * 100 + '%' }}
           aria-valuetext={`${angle()} 度`} onInput={(event) => {
             setAngle(event.currentTarget.valueAsNumber)
             if (!tried()) {
@@ -106,19 +108,16 @@ function Landing() {
   }
   const moduleUrl = (mode: CalculatorMode | '') => `${loggedIn() ? '/dashboard' : '/try'}${mode ? `?mode=${mode}` : ''}`
   return (
-    <div class="subpage landing">
+    <div class="landing">
       <AccountBar home />
 
       <main id="main-content" tabIndex={-1}>
-        <nav class="landing-nav" aria-label="首页导航">
-          <a href="#modules">数学模块</a><a href="#example">交互示例</a>
-        </nav>
         <section class="landing-hero" aria-labelledby="home-title">
-          <h1 id="home-title">AI GeoGebra</h1>
+          <LiquidTitle />
           <p class="landing-lede">用中文描述数学问题，在 GeoGebra 中作图、计算并验证结论。</p>
           <div class="landing-launch">
-            <label for="landing-question">今天想探索什么？</label>
-            <textarea id="landing-question" ref={question} aria-label="今天想探索什么？" placeholder="例如，画出三角形 ABC 的外接圆"
+            <label for="landing-question" class="visually-hidden">今天想探索什么？</label>
+            <textarea id="landing-question" ref={question} placeholder="今天想探索什么？例如，画出三角形 ABC 的外接圆"
               onInput={({ currentTarget }) => {
                 currentTarget.style.height = 'auto'
                 currentTarget.style.height = currentTarget.scrollHeight + 'px'
@@ -149,8 +148,11 @@ function Landing() {
           <h2 id="landing-modes-title">数学工作区</h2>
           <div class="module-grid">
             <For each={modeList}>{(mode) => (
-              <A class="module-card" href={moduleUrl(mode.id)}>
-                <Icon name={mode.icon} />
+              <A class="module-card" href={moduleUrl(mode.id)} onPointerMove={event => {
+                const card = event.currentTarget
+                card.style.setProperty('--light', event.clientX - card.getBoundingClientRect().left + 'px')
+              }}>
+                <span class="module-symbol" data-mode={mode.id}><Icon name={mode.icon} /></span>
                 <div>
                   <h3>{modeIntro[mode.id].title}</h3>
                   <p>{modeIntro[mode.id].description}</p>
@@ -162,6 +164,7 @@ function Landing() {
         </section>
         <CircleExample />
       </main>
+      <footer class="legal-links"><A href="/help">帮助与示例</A><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A></footer>
     </div>
   )
 }
