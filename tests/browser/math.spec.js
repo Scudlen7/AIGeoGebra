@@ -134,6 +134,41 @@ for (const mode of Object.keys(labels)) {
   })
 }
 
+test('fit and locate recover the same parabola view even from an extreme zoom', async ({ page }) => {
+  test.skip(!enabled, 'Requires GeoGebra CDN')
+  await page.route('**/api/config', route => route.fulfill({ json: { pbUrl: '' } }))
+  await page.addInitScript(() => {
+    const commands = ['f(x)=x^2-2', 'g:y=x', 'A=Intersect(f,g,1)', 'B=Intersect(f,g,2)', 's=Segment(A,B)']
+    const results = commands.map(command => ({ command, status: 'ok', labels: [command[0]], error: null }))
+    localStorage.setItem('aiggb.sessions', JSON.stringify({ geometry: {
+      messages: [{ role: 'user', content: '画出函数与直线' }, { role: 'assistant', content: '已标出交点。' }],
+      report: { results, objects: [], hint: '', timeline: [{ turn: 1, batches: [results] }] },
+    } }))
+  })
+  await page.goto('/try')
+  const fit = page.getByRole('button', { name: '图形居中适配' })
+  const locate = page.getByRole('button', { name: '定位到画板图形' })
+  await expect(fit).toBeEnabled({ timeout: 60000 })
+  const view = () => page.evaluate(() => JSON.parse(window.__aiggb.getApi().getViewProperties()))
+  await expect.poll(async () => (await view()).width).toBeGreaterThanOrEqual(450)
+  await page.evaluate(() => window.__aiggb.getApi().setCoordSystem(-5e11, 5e11, -1e11, 6e11))
+  await fit.click()
+  await expect.poll(async () => (await view()).invXscale).toBeLessThan(.03)
+  const first = await view()
+  const { xMin, yMin, width, height, invXscale, invYscale } = first
+  expect(invXscale).toBeCloseTo(invYscale, 8)
+  for (const [x, y] of [[-1, -1], [2, 2], [0, -2]]) {
+    expect(Math.abs((x - xMin) / (width * invXscale) - .5)).toBeLessThan(.46)
+    expect(Math.abs((y - yMin) / (height * invYscale) - .5)).toBeLessThan(.46)
+  }
+  for (const action of [locate, fit, locate, fit]) {
+    await action.click()
+    // Include the debounced resize triggered by locating from chat.
+    await page.waitForTimeout(450)
+    expect(await view()).toEqual(first)
+  }
+})
+
 test('real applets survive two full trial cycles and leave a usable drawing surface', async ({ page }) => {
   test.skip(!enabled, 'Requires GeoGebra CDN')
   test.setTimeout(240000)
