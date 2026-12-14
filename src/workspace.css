@@ -85,9 +85,8 @@
   flex:none;
   gap:var(--s1);
   padding:var(--s1);
-  border:1px solid var(--border);
-  border-radius:var(--r-input);
-  background:var(--panel)
+  border:1px solid var(--rim);
+  border-radius:var(--r-pill)
 }
 .workbench .modes button,.workbench .mobile-work-tabs button {
   min-height:34px;
@@ -104,7 +103,6 @@
   color:var(--text)
 }
 .workbench .modes button.active,.workbench .mobile-work-tabs button.active {
-  background:var(--accent);
   border-color:var(--accent);
   color:var(--on-action)
 }
@@ -150,9 +148,8 @@
   flex-direction:column;
   min-width:0;
   min-height:0;
-  border:1px solid var(--border);
-  border-radius:var(--r-card);
-  background:var(--panel)
+  border:1px solid var(--rim);
+  border-radius:var(--r-card)
 }
 .workbench .stage {
   container-type:inline-size;
@@ -244,9 +241,9 @@
   gap:var(--s2);
   min-height:52px;
   padding:var(--s3);
-  border:1px solid var(--border);
-  border-radius:var(--r-card);
-  background:var(--panel);
+  border:1px solid var(--rim);
+  border-radius:var(--r-input);
+  background:var(--control);
   box-shadow:var(--subtle-shadow);
   color:var(--text);
   font-size:13px;
@@ -354,9 +351,10 @@
   min-width:0;
   margin:var(--s4);
   padding:var(--s3);
-  border:1px solid var(--border);
-  border-radius:var(--r-input);
-  background:var(--surface)
+  border:1px solid var(--rim);
+  border-radius:var(--r-card);
+  background:var(--control);
+  box-shadow:var(--elevation)
 }
 .workbench .composer:focus-within {
   border-color:var(--accent);
@@ -397,7 +395,7 @@
 .workbench .composer .model-switch-trigger {
   min-height:36px;
   border-radius:var(--r-pill);
-  background:var(--surface);
+  background:var(--control);
   color:var(--text);
   font-size:13px
 }
@@ -414,10 +412,7 @@
 .workbench .composer .composer-send,.workbench .composer .composer-stop {
   flex:none;
   min-height:40px;
-  border-color:var(--action);
-  border-radius:var(--r-input);
-  background:var(--action);
-  color:var(--on-primary)
+  border-radius:var(--r-pill)
 }
 .workbench .composer-send {
   width:40px;
@@ -535,7 +530,7 @@
   width:100%;
   padding:10px var(--s4);
   border:0;
-  background:var(--panel);
+  background:transparent;
   font-size:13px;
   outline-offset:-3px
 }
@@ -838,7 +833,7 @@
   color:#016a71!important;
   background:#e6f2f0!important
 }
-.workbench .stage-tools>.btn[aria-pressed=true] { color:var(--on-action); background:var(--accent) }
+.workbench .stage-tools>.btn[aria-pressed=true] { color:var(--on-action); background:var(--primary) }
 .small-only { display:none }
 @media(max-width:860px) {
   .small-only { display:inline }
@@ -870,7 +865,7 @@
   right:var(--s6);
   z-index:5;
   max-width:min(320px,90vw);
-  background:var(--panel);
+  background:var(--floating);
   border:1px solid var(--accent);
   border-radius:var(--r-card);
   padding:var(--s4);

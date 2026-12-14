@@ -67,6 +67,10 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
     main.scrollIntoView({ block: 'start' })
   }
   function logout() { pb.authStore.clear(); close(); navigate('/') }
+  const homeSections = () => <>
+    <a class="nav-item" href="#modules" onClick={close}>数学模块</a>
+    <a class="nav-item" href="#example" onClick={close}>交互示例</a>
+  </>
   const links = () => <>
     <A href="/" end class="nav-item" activeClass="active" aria-label="首页" title="首页" onClick={close}><Icon name="triangle" /><span>首页</span></A>
     <Show when={loggedIn()} fallback={<A href="/try" class="nav-item" activeClass="active" aria-label="体验画板" title="体验画板" onClick={close}><Icon name="squares-four" /><span>体验画板</span></A>}>
@@ -78,6 +82,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
   const brand = () => <A class="brand" href="/" aria-label="AI GeoGebra 首页" onClick={close}><img src="/design/mark.svg" alt="" /><span>AI GeoGebra</span></A>
   return <>
     <a class="skip-link" href="#main-content" onClick={skipToMain}>跳到主要内容</a>
+    <Show when={!props.home}>
     <aside id="desktop-sidebar" class="sidebar" classList={{ collapsed: collapsed() }}>
       {brand()}<nav aria-label="主导航">{links()}</nav>
       <Show when={!mobile() && hasSessions()}>
@@ -85,9 +90,10 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       </Show>
       <div class="sidebar-bottom"><div class="rule" /><A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录以保存云端会话'}><span class="avatar">{String(authUser()?.name || '访').slice(0, 1)}</span><span>{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录以保存云端会话'}</small></span></A><div class="legal-links"><A href="/help" onClick={close}>帮助与示例</A><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A></div></div>
     </aside>
+    </Show>
     <dialog id="mobile-sidebar" class="mobile-navigation" ref={menu} aria-label="导航菜单" onClose={() => setDrawerOpen(false)}>
       <div class="mobile-navigation-head">{brand()}<button class="btn ghost" type="button" onClick={close}>关闭菜单 <Icon name="x" /></button></div>
-      <nav aria-label="主导航">{links()}</nav>
+      <nav aria-label="主导航">{links()}<Show when={props.home}>{homeSections()}</Show></nav>
       <Show when={mobile() && hasSessions()}>
         <SessionSidebar mode={props.workbenchMode!} sessionId={props.sessionId} enabled={drawerOpen()} onNavigate={close} />
       </Show>
@@ -99,13 +105,18 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       </Show>
     </dialog>
     <header class="topbar" classList={{ 'workspace-topbar': workspace(), 'home-topbar': props.home }}>
-      <button class="icon-btn sidebar-toggle" type="button" aria-controls="desktop-sidebar" aria-expanded={!collapsed()}
-        aria-label={collapsed() ? '展开侧栏' : '折叠侧栏'} title={collapsed() ? '展开侧栏' : '折叠侧栏'} onClick={toggleSidebar}><Icon name="sidebar" /></button>
+      <Show when={!props.home}>
+        <button class="icon-btn sidebar-toggle" type="button" aria-controls="desktop-sidebar" aria-expanded={!collapsed()}
+          aria-label={collapsed() ? '展开侧栏' : '折叠侧栏'} title={collapsed() ? '展开侧栏' : '折叠侧栏'} onClick={toggleSidebar}><Icon name="sidebar" /></button>
+      </Show>
       <button ref={trigger} class="icon-btn mobile-menu" type="button" aria-controls="mobile-sidebar" aria-expanded={drawerOpen()} aria-label="打开导航" onClick={openDrawer}><Icon name="list" /></button>
       <Show when={workspace() || props.home} fallback={<span class="breadcrumb">数学探索 / {overview() ? '工作台' : /^\/settings(?:\/|$)/.test(location.pathname) ? '账户设置' : '账户'}</span>}>
         {props.children}
       </Show>
-      <Show when={props.home}><div class="mobile-brand">{brand()}</div></Show>
+      <Show when={props.home}>
+        {brand()}
+        <nav aria-label="主导航">{links()}{homeSections()}</nav>
+      </Show>
       <div class="topbar-gap" />
       <button class="icon-btn" aria-label={dark() ? '切换浅色' : '切换深色'} onClick={toggleTheme}><Icon name={dark() ? 'sun' : 'moon'} /></button>
       <Show when={loggedIn()} fallback={<div class="auth-links"><A href="/login">登录</A><A class="btn ghost" href="/register">{props.home ? '注册' : '创建账户'}<Show when={!props.home}><Icon name="arrow-right" /></Show></A></div>}>
