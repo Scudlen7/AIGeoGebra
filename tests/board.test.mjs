@@ -327,7 +327,7 @@ test('repeated fits of a function and its intersections stay centered after zoom
   fake.getAllObjectNames = () => Object.keys(types)
   fake.getObjectType = name => types[name]
   fake.getXcoord = fake.getYcoord = name => name === 'A' ? -1 : 2
-  fake.getValue = expression => ({ 'x(Extremum(f,-1,2))': 0, 'f(0)': -2 })[expression] ?? NaN
+  fake.getValue = expression => ({ 'g(0.5)': .5, 'f(0.5)': -1.75, 'x(Extremum(f,-1,2))': 0, 'f(0)': -2 })[expression] ?? NaN
   fake.showAllObjects = () => assert.fail('unbounded functions cannot be fitted from the old viewport')
   let view = { width: 600, height: 400, xMin: -5e11, yMin: -1e11, invXscale: 1e9, invYscale: 1e9 }
   fake.getViewProperties = () => JSON.stringify(view)
@@ -343,4 +343,22 @@ test('repeated fits of a function and its intersections stay centered after zoom
   view = { ...view, xMin: 50, yMin: 60, invXscale: .001, invYscale: .001 }
   board.fitBoard()
   assert.deepEqual(view, first)
+})
+
+test('fit skips a pole at the center instead of looking for an extremum across it', async () => {
+  const { fake } = await mount(undefined, 'graphing')
+  fake.getAllObjectNames = () => ['f']
+  fake.getObjectType = () => 'function'
+  fake.getViewProperties = () => JSON.stringify({ width: 600, height: 400 })
+  const queries = []
+  fake.getValue = expression => {
+    queries.push(expression)
+    return expression === 'f(0)' ? Infinity : 1
+  }
+  let bounds
+  fake.setCoordSystem = (...args) => { bounds = args }
+  board.fitBoard()
+  assert.equal(queries.some(query => query.includes('Extremum')), false)
+  assert.ok(bounds.every(Number.isFinite))
+  assert.ok(bounds[0] < 0 && bounds[1] > 1 && bounds[2] < 0 && bounds[3] > 1)
 })

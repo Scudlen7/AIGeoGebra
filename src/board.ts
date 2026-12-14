@@ -463,7 +463,7 @@ function drawingBounds(target: GgbApi, names: string[]) {
     const at = (x: number) => value(`${name}(${x})`)
     const y = at(mid)
     // Search between marked points. Leave room for both branches around the vertex.
-    if (bracketed || Math.abs(y) > DEFAULT_FIT_SPAN / 2) {
+    if (Number.isFinite(y) && (bracketed || Math.abs(y) > DEFAULT_FIT_SPAN / 2)) {
       const start = bracketed ? x0 : mid - reach
       const end = bracketed ? x1 : mid + reach
       const x = value(`x(Extremum(${name},${start},${end}))`)
@@ -481,10 +481,10 @@ function drawingBounds(target: GgbApi, names: string[]) {
     }
     // Skip poles and gaps in the domain without using the current zoom.
     for (let step = 1; step <= reach; step *= 2) {
-      const x = [mid + step, mid - step].find(x => Number.isFinite(at(x)))
-      if (x === undefined) continue
-      include(x, at(x))
-      break
+      const a = at(mid - step), b = at(mid + step)
+      include(mid - step, a)
+      include(mid + step, b)
+      if (Number.isFinite(a) || Number.isFinite(b)) break
     }
   }
   if (left === Infinity) {
