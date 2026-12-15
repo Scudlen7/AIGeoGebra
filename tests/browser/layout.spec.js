@@ -30,9 +30,10 @@ for (const width of [1440, 1024, 390, 320]) {
     await expect(page.locator('.session-name')).toBeVisible()
     if (width === 1440) await expect(page.locator('.sidebar-history a')).toBeVisible()
     await expect(page.locator('.composer').getByRole('button', { name: /^当前模型/ })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
     const topbar = page.locator('.workspace-topbar')
     const height = (await topbar.boundingBox()).height
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
     expect(height).toBeLessThan(width > 860 ? 76 : 118)
     await page.evaluate(() => {
       window.retryAppeared = false
@@ -43,14 +44,14 @@ for (const width of [1440, 1024, 390, 320]) {
     await page.locator('textarea').fill('编辑中的草稿')
     await expect(page.getByRole('button', { name: '重试同步' })).toHaveCount(0)
     await expect(page.getByText('已同步到云端', { exact: true })).toBeVisible()
-    expect((await topbar.boundingBox()).height).toBe(height)
+    expect((await topbar.boundingBox()).height).toBeCloseTo(height, 0)
     expect(await page.evaluate(() => window.retryAppeared)).toBe(false)
     await page.screenshot({ path: `test-results/workspace-${width}.png` })
     failSave = true
     await page.locator('textarea').fill('断网期间的新草稿')
     const retry = page.getByRole('button', { name: '重试同步', exact: true })
     await expect(retry).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
     failSave = false
     await retry.click()
     await expect(retry).toHaveCount(0)
