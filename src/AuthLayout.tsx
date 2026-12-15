@@ -40,7 +40,7 @@ export function AuthLayout(props: {
         <aside class="auth-showcase" aria-label="关于 AI GeoGebra">
           <div>
             <p>AI GeoGebra</p>
-            <h2>把数学问题画出来</h2>
+            <h2>让抽象的数学，流动起来</h2>
           </div>
         </aside>
       </Show>

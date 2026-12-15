@@ -24,6 +24,8 @@
   --action:var(--accent);
   --on-primary:var(--on-action);
   --wall:url('/design/prism-light.webp');
+  --auth-art:url('/design/auth-showcase.webp');
+  --auth-scrim:linear-gradient(180deg,rgb(234 245 251 / .06),rgb(222 241 250 / .28) 80%,rgb(214 236 248 / .46));
   --glass-rgb:250 254 255;
   --rim:#ffffffbc;
   --shine:#ffffffd9;
@@ -68,6 +70,8 @@
   --border:#bbdfff38;
   --on-action:#032330;
   --wall:url('/design/prism-dark.webp');
+  --auth-art:url('/design/auth-showcase-dark.webp');
+  --auth-scrim:linear-gradient(180deg,rgb(6 21 35 / .05),rgb(6 21 35 / .42) 80%,rgb(6 21 35 / .68));
   --glass-rgb:13 35 55;
   --rim:#c9edff44;
   --shine:#e2f8ff38;
@@ -1669,20 +1673,25 @@ label {
   display:flex;
   align-items:flex-end;
   padding:clamp(32px,6vw,96px);
-  background-color:#092322;
-  background-image:linear-gradient(0deg,rgb(4 17 17 / .92),transparent 52%),url('/design/auth-showcase.webp');
-  background-position:center,center 40%;
+  background-color:var(--surface);
+  background-image:var(--auth-scrim),var(--auth-art);
+  background-position:center,center 42%;
   background-size:cover;
-  color:#faf8f5
+  border-left:1px solid var(--rim);
+  color:var(--text)
 }
 .auth-showcase p {
-  margin-bottom:var(--s3);
-  color:#c6dfd8;
-  font-size:14px
+  margin-bottom:var(--s2);
+  color:var(--accent);
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:.04em
 }
 .auth-showcase h2 {
-  font-size:clamp(28px,4vw,54px);
-  line-height:1.2
+  font-size:clamp(26px,3.2vw,42px);
+  line-height:1.25;
+  font-weight:600;
+  letter-spacing:-.01em
 }
 .back-link {
   font-size:14px
@@ -2132,10 +2141,11 @@ select option { background:var(--panel); color:var(--text) }
 input[type=checkbox] { accent-color:var(--accent) }
 :is(.auth-layout,.settings-content,.dashboard-dialog) input[aria-invalid=true] { border-color:var(--error) }
 .auth-showcase>div {
-  padding:var(--s6);
+  padding:var(--s6) var(--s8);
   border-radius:var(--r-card);
-  background:#0c20384d;
-  border:1px solid #fff4;
+  background:var(--glass);
+  border:1px solid var(--rim);
+  box-shadow:var(--elevation);
   backdrop-filter:var(--frost)
 }
 @media(prefers-reduced-motion:no-preference) {
