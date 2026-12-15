@@ -1,5 +1,4 @@
-export function parseModels(env) {
-  if (env.LLM_ENABLE_PLATFORM_MODELS !== 'true') return []
+function configuredModels(env) {
   const raw = String(env.LLM_MODELS || '').trim()
   if (raw) {
     try {
@@ -16,7 +15,20 @@ export function parseModels(env) {
   const apiKey = String(env.LLM_API_KEY || '').trim()
   const id = String(env.LLM_MODEL || '').trim()
   if (!baseUrl || !apiKey || !id) return []
-  return [{ id, label: id, baseUrl, apiKey, gateway: false }]
+  return [{ id, label: id, baseUrl: baseUrl.replace(/\/$/, ''), apiKey, gateway: false }]
+}
+
+export function parseModels(env) {
+  if (env.LLM_ENABLE_PLATFORM_MODELS !== 'true') return []
+  return configuredModels(env)
+}
+
+export function resolveTitleModel(env) {
+  const models = configuredModels(env)
+  if (!models.length) return null
+  const preferred = String(env.LLM_TITLE_MODEL || '').trim()
+  if (!preferred) return models[0]
+  return models.find((item) => item.id === preferred) || { ...models[0], id: preferred, label: preferred }
 }
 
 function normalizeModel(item) {

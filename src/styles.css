@@ -342,8 +342,8 @@ em {
   min-width:0
 }
 .sidebar-create {
-  width:100%;
-  margin-bottom:var(--s2)
+  flex:none;
+  width:100%
 }
 .sidebar-create span {
   font-size:20px;
@@ -2033,9 +2033,37 @@ label {
 .form-field .invalid { color:var(--error) }
 .form-field [aria-invalid=true] { border-color:var(--error) }
 .user-menu .avatar { width:28px; height:28px; flex:none }
-.account-summary,.resume { padding:var(--s2); overflow-wrap:anywhere; border-bottom:1px solid var(--border) }
-.account-summary { min-width:180px }
-.resume { display:block; font-size:13px; color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.account-summary { padding:var(--s2); overflow-wrap:anywhere; border-bottom:1px solid var(--border); min-width:180px }
+.resume {
+  flex:none;
+  display:grid;
+  gap:2px;
+  padding:var(--s2) var(--s3);
+  border-radius:var(--r1);
+  border:1px solid color-mix(in srgb,var(--accent) 26%,var(--border));
+  background:color-mix(in srgb,var(--accent) 8%,rgb(var(--glass-rgb) / .7));
+  text-decoration:none;
+  transition:background .16s var(--curve),border-color .16s var(--curve)
+}
+.resume:hover {
+  background:color-mix(in srgb,var(--accent) 14%,rgb(var(--glass-rgb) / .85));
+  border-color:color-mix(in srgb,var(--accent) 42%,var(--border))
+}
+.resume-kicker {
+  font-size:11px;
+  line-height:1.4;
+  font-weight:600;
+  color:var(--accent)
+}
+.resume-name {
+  font-size:13px;
+  line-height:1.45;
+  font-weight:500;
+  color:var(--text);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
 .dashboard-metric-value { border:none; background:transparent }
 .dashboard-metric-value strong { font-size:28px; font-variant-numeric:tabular-nums }
 .dashboard-metric h2 { font-size:13px; color:var(--muted) }

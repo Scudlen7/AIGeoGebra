@@ -35,7 +35,12 @@ const mocks = {
         onChange: callback => { listeners.add(callback); return () => listeners.delete(callback) },
         save: (token, record) => state.changeUser(record),
       },
-      collection: () => ({ update: async (id, patch) => ({ ...user(), ...patch }) }),
+      collection: name => ({
+        update: async (id, patch) => {
+          if (name === 'sessions') (state.sessionUpdates ||= []).push({ id, ...patch })
+          return { ...user(), ...patch }
+        },
+      }),
     }
     state.changeUser = value => { state.user = value; setUser(value); for (const listener of listeners) listener() }
   `,
@@ -46,6 +51,7 @@ const mocks = {
     export const sessionsChanged = () => {}
     export const blankCloud = mode => ({ id: null, name: '', mode, messages: [], input: '', report: null })
     export const fetchModels = async () => [{ id: 'test', label: 'Test', gateway: false }]
+    export const generateCloudSessionTitle = async (prompt, reply, mode) => state.titleHook ? state.titleHook(prompt, reply, mode) : ''
     export const readableError = (error, fallback) => error?.message || fallback
     export const latestCloudSession = async mode => {
       const owner = state.user?.id
@@ -503,4 +509,33 @@ test('uploaded image is carried into follow-up turns in memory without persistin
   assert.equal(third.messages[0].image, undefined)
   third.resolve('好的。')
   await waitFor(() => !document.querySelector('textarea').disabled)
+})
+
+test('unnamed new cloud sessions generate an AI title in the background without overwriting named drafts', async () => {
+  const titleRequests = []
+  const state = await mount({ user: { id: 'alice' }, draftId: 'draft-unnamed', initialMode: 'geometry' })
+  state.titleHook = async (prompt, reply, mode) => {
+    titleRequests.push({ prompt, reply, mode })
+    return '三角形外接圆作图'
+  }
+  const turn = await submit('请帮我画一个锐角三角形及其外接圆', state)
+  turn.resolve('已绘制三角形及外接圆。')
+  await waitFor(() => state.sessionUpdates?.some(item => item.name === '三角形外接圆作图'), 'AI title update')
+  assert.equal(titleRequests.length, 1)
+  assert.equal(titleRequests[0].mode, 'geometry')
+  assert.match(document.querySelector('.session-name').textContent, /三角形外接圆作图/)
+
+  // A draft with an explicit initialName must not invoke AI auto-title.
+  cleanup()
+  cleanup = undefined
+  await activeWindow.happyDOM.abort()
+  activeWindow.close()
+  const named = await mount({ user: { id: 'alice' }, draftId: 'draft-named', initialMode: 'geometry', initialName: '期末复习题' })
+  let called = false
+  named.titleHook = async () => { called = true; return '不该覆盖' }
+  const turn2 = await submit('画一条直线', named)
+  turn2.resolve('已画直线。')
+  await waitFor(() => named.saves.length === 1 && !document.querySelector('textarea').disabled)
+  await new Promise(resolve => setTimeout(resolve, 60))
+  assert.equal(called, false)
 })

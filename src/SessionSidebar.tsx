@@ -26,6 +26,7 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
     },
   )
   const entries = () => history()?.entries.filter(item => !pendingDelete(item.id)) ?? []
+  const latest = () => entries()[0]
   const sessions = () => entries().filter(item => !mode() || item.mode === mode())
   let disposed = false
   onCleanup(() => { disposed = true })
@@ -53,6 +54,13 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
         <span aria-hidden="true">+</span>{creating() ? '正在新建…' : `新建 ${modeDefinition(mode() || props.mode).label} 会话`}
       </button>
       <Show when={createError()}><p class="empty sidebar-error" role="alert">{createError()}</p></Show>
+      <Show when={!history.loading && !history()?.error && latest() && latest()!.id !== props.sessionId ? latest() : undefined}>{item =>
+        <a class="resume" aria-label="继续上次" title={item().name || '未命名会话'}
+          href={workspacePath(item().id)} onClick={() => props.onNavigate?.()}>
+          <span class="resume-kicker">继续上次 · {modeDefinition(item().mode).label}</span>
+          <strong class="resume-name">{item().name || '未命名会话'}</strong>
+        </a>}
+      </Show>
       <div class="sidebar-history-head">
         <h2>历史会话</h2>
         <select aria-label="会话模块" value={mode()} disabled={creating()} onChange={(event) => {
@@ -66,9 +74,6 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
       <Show when={!history.loading} fallback={<p class="empty" role="status">正在读取会话…</p>}>
         <Show when={!history()?.error} fallback={<div class="sidebar-history-error"><p class="empty sidebar-error" role="alert">{history()?.error}</p><button class="btn ghost" type="button" onClick={() => void refetch()}>重试</button></div>}>
           <Show when={sessions().length > 0} fallback={<p class="empty">这个模块还没有历史会话。</p>}>
-            <Show when={entries()[0]}>{item =>
-              <a class="resume" aria-label="继续上次" href={workspacePath(item().id)} onClick={() => props.onNavigate?.()}>继续上次 · {item().name}</a>}
-            </Show>
             <ul class="sidebar-history">
               <For each={sessions()}>{(item) => (
                 <li>

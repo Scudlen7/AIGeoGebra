@@ -12,7 +12,7 @@ import { CommandLog } from './CommandLog'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { ModelPicker } from './ModelPicker'
-import { sessionsChanged, downloadJson, sessionExport, blankCloud, fetchModels, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
+import { sessionsChanged, downloadJson, sessionExport, blankCloud, fetchModels, generateCloudSessionTitle, loadCloudSession, readableError, saveCloudSession, latestCloudSession, type CloudSession, type PublicModel } from './api'
 import { exportPng, exportSvg, thumbnail, captureBoard, fitBoard, scheduleFit, highlightObjects, getApi, listObjects, mountBoard, onBoardChange, resetBoard, resizeBoard, restoreBoard, restoreCommands, setCoordinateSystem, setKeyboardOnFocus, unmountBoard } from './board'
 import { hasFailure, runTurn } from './chat'
 import { createConfirmation } from './confirmation'
@@ -189,6 +189,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const cloudLoaded = new Set<CalculatorMode>()
   const revisions = new Map<CalculatorMode, number>()
   const saving = new Map<CalculatorMode, number>()
+  const titledSessions = new Set<string>()
+  const renamedSessions = new Set<string>()
   const ownerId = () => loggedIn() ? authUser()!.id : ''
 
   const activeMode = (): CalculatorMode => (isCalculatorMode(mode()) ? mode() : 'geometry')
@@ -355,6 +357,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     if (!slot.id && !slot.messages.some((message) => message.role === 'user' && message.content.trim())) return
     if (saving.has(target) && (!leaving || saving.get(target) === revision || !slot.id)) return
     const generation = cloudGeneration
+    const unnamedNew = !slot.id && !slot.name.trim()
     saving.set(target, revision)
     setSyncing(true)
     try {
@@ -383,6 +386,14 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       if (target === activeMode()) setSyncNote({ ok: unchanged, text: unchanged ? '已同步到云端' : '有新的修改待同步' })
       if (!unchanged) scheduleSync(target)
       if (props.draftId && unchanged && !running() && !leaving) props.onSessionSaved?.(saved.id)
+      if (unnamedNew && !leaving && !titledSessions.has(saved.id)) {
+        const firstUser = slot.messages.find((item) => item.role === 'user' && item.content.trim())
+        const firstAssistant = slot.messages.find((item) => item.role === 'assistant' && item.content.trim())
+        if (firstUser) {
+          titledSessions.add(saved.id)
+          void autoTitleSession(owner, target, saved.id, saved.name, firstUser.content, firstAssistant?.content || '')
+        }
+      }
     } catch (reason) {
       if (owner === ownerId() && generation === cloudGeneration) {
         setRetryModes((current) => ({ ...current, [target]: true }))
@@ -926,13 +937,34 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     setGuide(-1)
   }
 
+  async function autoTitleSession(owner: string, target: CalculatorMode, sessionId: string, initialName: string, prompt: string, reply: string) {
+    const generated = await generateCloudSessionTitle(prompt, reply, target)
+    if (!generated || generated === initialName || owner !== ownerId() || renamedSessions.has(sessionId)) return
+    const currentSlot = cloudSlots()[target]
+    if (currentSlot?.id === sessionId && currentSlot.name !== initialName) return
+    try {
+      await pb.collection('sessions').update(sessionId, { name: generated })
+      if (owner !== ownerId() || renamedSessions.has(sessionId)) return
+      setCloudSlots((slots) => {
+        const slot = slots[target]
+        if (slot?.id !== sessionId || slot.name !== initialName) return slots
+        return { ...slots, [target]: { ...slot, name: generated } }
+      })
+      if (cloudSlots()[target]?.id === sessionId && cloudSlots()[target]?.name === generated) persistPending(target)
+      sessionsChanged()
+    } catch { /* Keep the local fallback title silently. */ }
+  }
+
   async function rename(value: string) {
     const name = value.trim()
     const session = activeSession()
     const mode = activeMode()
     if (!name || name === shownName()) { setEditingName(false); return }
     try {
-      if (session.id) await pb.collection('sessions').update(session.id, { name })
+      if (session.id) {
+        renamedSessions.add(session.id)
+        await pb.collection('sessions').update(session.id, { name })
+      }
       setCloudSlots(slots => ({ ...slots, [mode]: { ...slots[mode], name } }))
       persistPending(mode)
       sessionsChanged()

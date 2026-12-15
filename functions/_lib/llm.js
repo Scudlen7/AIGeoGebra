@@ -1,4 +1,4 @@
-import { gatewayModels, publicModels, resolveModel, statusBody } from './models.js'
+import { gatewayModels, publicModels, resolveModel, resolveTitleModel, statusBody } from './models.js'
 import { recordUsage, verifyUser } from './usage.js'
 
 export function envOf(context) {
@@ -69,6 +69,96 @@ export async function testModel(request, env) {
   } catch (reason) {
     return json({ ok: false, latencyMs: Date.now() - started, error: scrub(reason instanceof Error ? reason.message : '连接失败') })
   }
+}
+
+const modeLabels = {
+  geometry: '几何',
+  '3d': '3D 几何',
+  probability: '概率',
+  scientific: '科学计算',
+  graphing: '函数绘图',
+  cas: '符号计算',
+}
+
+function cleanGeneratedTitle(raw) {
+  const firstLine = String(raw || '').split(/\r?\n/).map((line) => line.trim()).find(Boolean) || ''
+  return firstLine
+    .replace(/^(?:标题|会话标题|题目)\s*[:：]\s*/, '')
+    .replace(/^["'“”‘’《》【】\[\]`*\s]+|["'“”‘’《》【】\[\]`*。，、！？.!?\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 40)
+    .trim()
+}
+
+export async function generateSessionTitle(request, env) {
+  if (request.method !== 'POST') return json({ error: '只支持 POST' }, 405)
+  const user = await verifyUser(env, request.headers.get('x-pb-token'))
+  if (!user) return json({ error: '请先登录' }, 401)
+  const model = resolveTitleModel(env)
+  if (!model) return json({ error: '平台标题模型未配置' }, 503)
+  let body = {}
+  try {
+    body = await request.json()
+  } catch {
+    return json({ error: '请求格式不正确' }, 400)
+  }
+  const prompt = String(body.prompt || '').trim().slice(0, 800)
+  const reply = String(body.reply || '').trim().slice(0, 600)
+  const mode = modeLabels[String(body.mode || '')] || '数学'
+  if (!prompt) return json({ error: '缺少对话内容' }, 400)
+
+  const payload = {
+    model: model.id,
+    stream: false,
+    temperature: 0.2,
+    max_tokens: 40,
+    messages: [
+      {
+        role: 'system',
+        content: '你是数学会话标题助手。根据用户的首轮提问和助手回答，提炼一个简洁准确的中文会话标题（4到14个字）。不要加引号、书名号、序号、句号或“标题：”前缀，只输出标题本身。',
+      },
+      {
+        role: 'user',
+        content: `模块：${mode}\n提问：${prompt}${reply ? `\n回答摘要：${reply}` : ''}`,
+      },
+    ],
+  }
+  if (/(?:deepseek-(?:flash|reasoner|v\d)|ecnu-(?:max|plus))/i.test(model.id)) {
+    payload.thinking = { type: 'disabled' }
+  }
+
+  let response
+  try {
+    response = await fetch(`${model.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${model.apiKey}`,
+      },
+      body: JSON.stringify(payload),
+      signal: request.signal ?? AbortSignal.timeout(15000),
+      redirect: 'error',
+    })
+  } catch (reason) {
+    return json({ error: '标题生成失败', detail: scrub(reason instanceof Error ? reason.message : String(reason)) }, 502)
+  }
+
+  const rawText = await response.text()
+  if (!response.ok) return json({ error: '标题生成失败' }, 502)
+  let data = null
+  try { data = JSON.parse(rawText) } catch { data = null }
+  const usage = readUsage(rawText, true)
+  await recordUsage(env, {
+    owner: user.id,
+    model: model.id,
+    gateway: model.gateway,
+    tokensKnown: Boolean(usage),
+    promptTokens: usage?.prompt || 0,
+    completionTokens: usage?.completion || 0,
+  })
+  const title = cleanGeneratedTitle(data?.choices?.[0]?.message?.content)
+  if (!title) return json({ error: '未生成有效标题' }, 502)
+  return json({ title })
 }
 
 function readUsage(line, jsonResponse = false) {

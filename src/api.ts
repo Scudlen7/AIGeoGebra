@@ -182,6 +182,26 @@ export async function testModel(id: string) {
   return response.json() as Promise<{ ok: boolean; latencyMs: number; error?: string }>
 }
 
+export async function generateCloudSessionTitle(prompt: string, reply: string, mode: CalculatorMode): Promise<string> {
+  const token = pb.authStore.token
+  if (!token || !prompt.trim()) return ''
+  try {
+    const response = await fetch('/api/sessions/title', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'X-PB-Token': token,
+      },
+      body: JSON.stringify({ prompt, reply, mode }),
+    })
+    if (!response.ok) return ''
+    const data = await response.json().catch(() => null)
+    return typeof data?.title === 'string' ? data.title.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
 export async function fetchSummary(): Promise<UsageSummary> {
   const response = await fetch(`${pb.baseUrl}/api/usage/summary`, {
     headers: { authorization: pb.authStore.token },

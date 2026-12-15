@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { proxyLlm } from '../functions/_lib/llm.js'
+import { generateSessionTitle, proxyLlm } from '../functions/_lib/llm.js'
 import { setImmediate } from 'node:timers/promises'
 
 const env = { LLM_ENABLE_PLATFORM_MODELS: 'true', LLM_BASE_URL: 'https://example.invalid/v1', LLM_API_KEY: 'test-key', LLM_MODEL: 'test' }
@@ -149,4 +149,58 @@ test('image input rejects remote URLs, invalid encodings and oversized attachmen
   assert.equal(validImages(message('data:image/jpeg;base64,abc!')), false)
   assert.equal(validImages(message('data:image/jpeg;base64,/9j/' + 'A'.repeat(1600000))), false)
   assert.equal(validImages(message('data:image/jpeg;base64,/9j/2Q==')), true)
+})
+
+test('generateSessionTitle requires login, works with platform key, disables thinking, and records token usage', async () => {
+  const originalFetch = globalThis.fetch
+  const events = []
+  const upstream = []
+  const configured = {
+    LLM_ENABLE_PLATFORM_MODELS: 'false',
+    LLM_BASE_URL: 'https://example.invalid/v1',
+    LLM_API_KEY: 'platform-key',
+    LLM_MODEL: 'deepseek-flash',
+    PB_URL: `http://pb-${++sequence}.invalid`,
+    PB_SUPERUSER_EMAIL: 'admin',
+    PB_SUPERUSER_PASSWORD: 'test',
+  }
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/_superusers/auth-with-password')) return Response.json({ token: 'superuser-token' })
+    if (url.endsWith('/api/internal/verify-auth')) {
+      const { token } = JSON.parse(options.body)
+      return Response.json(token === 'user-token' ? { valid: true, id: 'user-id' } : { valid: false })
+    }
+    if (url.endsWith('/usage_events/records')) {
+      events.push(JSON.parse(options.body))
+      return Response.json({ id: 'event-title' })
+    }
+    upstream.push(JSON.parse(options.body))
+    return Response.json({
+      choices: [{ message: { content: '标题：《平行四边形作图》。' } }],
+      usage: { prompt_tokens: 48, completion_tokens: 9 },
+    })
+  }
+  try {
+    const anon = await generateSessionTitle(new Request('https://local.invalid/api/sessions/title', {
+      method: 'POST', body: JSON.stringify({ prompt: '画平行四边形', mode: 'geometry' }),
+    }), configured)
+    assert.equal(anon.status, 401)
+    assert.equal(events.length, 0)
+
+    const res = await generateSessionTitle(new Request('https://local.invalid/api/sessions/title', {
+      method: 'POST',
+      headers: { 'x-pb-token': 'user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: '帮我画一个平行四边形', reply: '已构造四个顶点。', mode: 'geometry' }),
+    }), configured)
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { title: '平行四边形作图' })
+    assert.deepEqual(upstream[0].thinking, { type: 'disabled' })
+    assert.equal(upstream[0].model, 'deepseek-flash')
+    assert.deepEqual(events, [{
+      owner: 'user-id', model: 'deepseek-flash', gateway: false,
+      tokensKnown: true, promptTokens: 48, completionTokens: 9,
+    }])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

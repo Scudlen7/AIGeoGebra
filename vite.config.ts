@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import solid from 'vite-plugin-solid'
-import { configResponse, gatewayResponse, modelsResponse, proxyLlm, statusResponse, testModel } from './functions/_lib/llm.js'
+import { configResponse, gatewayResponse, generateSessionTitle, modelsResponse, proxyLlm, statusResponse, testModel } from './functions/_lib/llm.js'
 import { providersRequest } from './server/model-providers.js'
 
 function readBody(req: IncomingMessage) {
@@ -47,6 +47,7 @@ function serverApi(env: Record<string, string>): Plugin {
           path === '/api/config' ||
           path === '/api/models' ||
           path === '/api/models/test' ||
+          path === '/api/sessions/title' ||
           path === '/api/gateway' ||
           path === '/llm' ||
           path.startsWith('/llm/')
@@ -78,6 +79,7 @@ function serverApi(env: Record<string, string>): Plugin {
           else if (path === '/api/models' && method === 'GET') response = modelsResponse(env)
           else if (path === '/api/gateway') response = gatewayResponse(env)
           else if (path === '/api/models/test') response = await testModel(request, env)
+          else if (path === '/api/sessions/title') response = await generateSessionTitle(request, env)
           else response = await proxyLlm(request, env)
           await writeWebResponse(res, response)
         } catch (reason) {
