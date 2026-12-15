@@ -877,7 +877,14 @@
 .file-actions .btn { white-space:nowrap }
 .workbench .workspace-identity input { max-width:100% }
 .workbench .menu { overflow:auto; max-height:75dvh }
-.workbench .new-module .menu { min-width:212px }
+.workbench .new-module .menu { min-width:min(252px,calc(100vw - 32px)) }
+.workbench .new-module .menu button { white-space:nowrap }
+.workbench .new-module .menu .settings-badge {
+  margin-left:auto;
+  background:color-mix(in srgb,var(--accent) 12%,var(--panel));
+  color:var(--accent);
+  font-weight:500
+}
 .workbench .menu .small-only button { width:100% }
 .share-dialog {
   width:min(460px,calc(100% - 2 * var(--s4)))

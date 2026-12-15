@@ -1301,11 +1301,14 @@ label {
   gap:var(--s2)
 }
 .settings-badge {
+  flex:none;
   border-radius:var(--r-pill);
   padding:2px var(--s2);
   background:var(--soft);
   color:var(--muted);
-  font-size:12px
+  font-size:12px;
+  line-height:1.4;
+  white-space:nowrap
 }
 .settings-row .settings-test-result,.settings-feedback {
   color:var(--muted);
