@@ -7,6 +7,16 @@ import { loadTs } from './load-ts.mjs'
 const emptyXml = '<geogebra><construction/></geogebra>'
 const mocks = {
   './AccountBar': 'export const AccountBar = props => props.children',
+  './QuestionTools': `
+    export const compressQuestion = async () => 'data:image/jpeg;base64,/9j/2Q=='
+    export const QuestionTools = props => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.textContent = '模拟传图'
+      btn.onclick = () => props.attach(new File(['x'], 'q.jpg', { type: 'image/jpeg' }))
+      return btn
+    }
+  `,
   './markdown': 'export const renderMarkdown = text => text',
   'solid-transition-group': 'export const TransitionGroup = props => props.children',
   './pb': `
@@ -443,4 +453,54 @@ test('successful automatic sync does not show a retry button while editing', asy
   save.resolve({ id: 'saved', name: 'Saved' })
   await waitFor(() => document.body.textContent.includes('已同步到云端'))
   assert.equal(button('重试同步'), undefined)
+})
+
+test('thinking progress streams live, collapses on answer, and persists reasoning with duration', async () => {
+  const state = await mount()
+  const toggle = button('深度思考')
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+  const turn = await submit('证明勾股定理', state)
+  assert.equal(turn.thinking, true)
+  turn.onReasoning('第一步构造直角三角形。')
+  turn.onActivity({ phase: 'tool', label: '正在执行第 1 步作图（2 条命令）…', steps: ['第 1 步：执行 2 条命令（全部成功）'] })
+  await waitFor(() => document.querySelector('.thinking-box.is-live')?.textContent.includes('第一步构造直角三角形'))
+  assert.equal(document.querySelector('.thinking-box.is-live').open, true)
+  turn.onText('最终解答：由面积法可得。')
+  await waitFor(() => document.querySelector('.thinking-box.is-live')?.open === false)
+  turn.onFinish({ reasoning: '第一步构造直角三角形。', durationMs: 4200, steps: ['第 1 步：执行 2 条命令（全部成功）'] })
+  turn.resolve('最终解答：由面积法可得。')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  const completed = document.querySelector('.thinking-box')
+  assert.equal(completed.open, false)
+  assert.match(completed.querySelector('summary').textContent, /思考过程.*工作 4\.2 秒/)
+  const saved = JSON.parse(localStorage.getItem('aiggb.sessions')).geometry.messages.at(-1)
+  assert.equal(saved.reasoning, '第一步构造直角三角形。')
+  assert.equal(saved.durationMs, 4200)
+})
+
+test('uploaded image is carried into follow-up turns in memory without persisting base64 and can be cleared', async () => {
+  const state = await mount()
+  const toggle = button('深度思考')
+  toggle.click()
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  button('模拟传图').click()
+  await waitFor(() => document.querySelector('.attachment img'), 'image preview')
+  const first = await submit('请看这道题', state)
+  assert.equal(first.thinking, false)
+  assert.equal(first.messages[0].image, 'data:image/jpeg;base64,/9j/2Q==')
+  first.resolve('已知三角形 ABC…')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  assert.equal(localStorage.getItem('aiggb.sessions').includes('base64'), false, 'base64 image must not bloat storage')
+  await waitFor(() => document.querySelector('.attachment.session-image'), 'carried session image indicator')
+  const second = await submit('第二步为什么这样做？', state)
+  assert.equal(second.messages[0].image, 'data:image/jpeg;base64,/9j/2Q==')
+  assert.equal(second.messages[2].image, undefined)
+  second.resolve('因为相似三角形。')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  button('清除题图').click()
+  assert.equal(document.querySelector('.attachment.session-image'), null)
+  const third = await submit('再来一题', state)
+  assert.equal(third.messages[0].image, undefined)
+  third.resolve('好的。')
+  await waitFor(() => !document.querySelector('textarea').disabled)
 })

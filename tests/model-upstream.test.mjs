@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { providerBaseUrl, resolvePublicAddress } from '../server/model-upstream.js'
+import { loadTs } from './load-ts.mjs'
 
 test('personal providers reject IP literals, credentials, non-HTTPS URLs and nonstandard ports', () => {
   for (const url of [
@@ -22,4 +23,17 @@ test('a public-looking name cannot resolve to loopback, cloud metadata, or a pri
     assert.equal(options.family, 4)
     return { address: '8.8.8.8' }
   }), '8.8.8.8')
+})
+
+test('all preset providers use valid public HTTPS base URLs and include ECNU', async () => {
+  const { providerPresets, providerPresetGroups } = await loadTs('src/providers.ts', { mocks: { './pb': 'export const authToken = () => ""' } })
+  const names = new Set()
+  for (const preset of providerPresets) {
+    assert.ok(!names.has(preset.name), `duplicate preset ${preset.name}`)
+    names.add(preset.name)
+    assert.ok(providerPresetGroups.includes(preset.group), `unknown group ${preset.group}`)
+    assert.equal(providerBaseUrl(preset.baseUrl), preset.baseUrl)
+  }
+  const ecnu = providerPresets.find((item) => item.name === 'ECNU')
+  assert.deepEqual(ecnu, { name: 'ECNU', baseUrl: 'https://chat.ecnu.edu.cn/open/api/v1', protocol: 'openai', group: '高校专属' })
 })

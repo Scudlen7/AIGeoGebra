@@ -136,7 +136,7 @@ export function ModelSettings() {
           </div>
 
           <details class="advanced" open={advanced()} onToggle={event => setAdvanced(event.currentTarget.open)}>
-            <summary>高级设置：自定义模型供应商（教师 / 管理员）</summary>
+            <summary>高级设置：自定义模型供应商</summary>
           <section class="settings-group" aria-labelledby="settings-providers-title">
             <header class="provider-heading">
               <h3 id="settings-providers-title">个人供应商</h3>

@@ -26,13 +26,23 @@ export type ConstructionReport = {
   timeline?: CommandRound[]
   objects: GgbObject[]
   hint: string
+  warnings?: string[]
   boardXml?: string
+}
+
+export type TurnActivity = {
+  phase: 'thinking' | 'tool' | 'retrying' | 'answering'
+  label: string
+  steps: string[]
 }
 
 export type ChatTurn = {
   role: 'user' | 'assistant'
   content: string
   image?: string
+  reasoning?: string
+  durationMs?: number
+  steps?: string[]
 }
 
 export type LlmStatus = {

@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js'
 import { readableError } from '../../api'
-import { discoverModels, providerPresets, saveProvider, type ModelProvider, type ProviderModel, type ProviderProtocol } from '../../providers'
+import { discoverModels, providerPresetGroups, providerPresets, saveProvider, type ModelProvider, type ProviderModel, type ProviderProtocol } from '../../providers'
 
 export function ProviderForm(props: {
   provider?: ModelProvider
@@ -112,7 +112,13 @@ export function ProviderForm(props: {
             <label>供应商预设
               <select value={preset()} onChange={(event) => choosePreset(event.currentTarget.value)}>
                 <option value="">自定义配置</option>
-                <For each={providerPresets}>{(item) => <option value={item.name}>{item.name}</option>}</For>
+                <For each={providerPresetGroups}>{(group) => (
+                  <optgroup label={group}>
+                    <For each={providerPresets.filter((item) => item.group === group)}>
+                      {(item) => <option value={item.name}>{item.name}</option>}
+                    </For>
+                  </optgroup>
+                )}</For>
               </select>
             </label>
           </Show>

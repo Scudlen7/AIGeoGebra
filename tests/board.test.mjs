@@ -362,3 +362,13 @@ test('fit skips a pole at the center instead of looking for an extremum across i
   assert.ok(bounds.every(Number.isFinite))
   assert.ok(bounds[0] < 0 && bounds[1] > 1 && bounds[2] < 0 && bounds[3] > 1)
 })
+
+test('executeCommands surfaces warnings when a valid command produces an undefined value', async () => {
+  const { fake } = await mount()
+  fake.getValueString = name => name === 'P' ? 'P = ?' : `${name} = 1`
+  const report = board.executeCommands(['P = Intersect(x^2 + 1, 0)'], 'geometry')
+  assert.equal(report.results[0].status, 'ok')
+  assert.equal(report.warnings?.length, 1)
+  assert.match(report.warnings[0], /未定义/)
+  assert.match(report.hint, /未定义/)
+})

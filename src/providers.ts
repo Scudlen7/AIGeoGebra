@@ -13,14 +13,34 @@ export type ModelProvider = {
 }
 export type ProviderDraft = Omit<ModelProvider, 'id'> & { apiKey: string }
 
-export const providerPresets = [
-  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', protocol: 'openai' },
-  { name: 'Claude（Anthropic）', baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic' },
-  { name: 'Gemini（Google AI Studio）', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', protocol: 'openai' },
-  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', protocol: 'openai' },
-  { name: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', protocol: 'openai' },
-  { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', protocol: 'openai' },
-] satisfies Array<Pick<ModelProvider, 'name' | 'baseUrl' | 'protocol'>>
+export type ProviderPreset = Pick<ModelProvider, 'name' | 'baseUrl' | 'protocol'> & {
+  group: '国内官方' | '海外与聚合' | '高校专属'
+}
+
+export const providerPresetGroups: ReadonlyArray<ProviderPreset['group']> = ['国内官方', '海外与聚合', '高校专属']
+
+export const providerPresets: ReadonlyArray<ProviderPreset> = [
+  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', protocol: 'openai', group: '国内官方' },
+  { name: 'Kimi（月之暗面）', baseUrl: 'https://api.moonshot.cn/v1', protocol: 'openai', group: '国内官方' },
+  { name: '阿里云百炼（通义千问）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', protocol: 'openai', group: '国内官方' },
+  { name: '智谱 BigModel（GLM）', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', protocol: 'openai', group: '国内官方' },
+  { name: '火山方舟（豆包）', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', protocol: 'openai', group: '国内官方' },
+  { name: '硅基流动（SiliconFlow）', baseUrl: 'https://api.siliconflow.cn/v1', protocol: 'openai', group: '国内官方' },
+  { name: '腾讯混元（TokenHub）', baseUrl: 'https://tokenhub.tencentmaas.com/v1', protocol: 'openai', group: '国内官方' },
+  { name: 'MiniMax', baseUrl: 'https://api.minimaxi.com/v1', protocol: 'openai', group: '国内官方' },
+  { name: '百度千帆（ModelBuilder）', baseUrl: 'https://qianfan.baidubce.com/v2', protocol: 'openai', group: '国内官方' },
+  { name: '阶跃星辰（StepFun）', baseUrl: 'https://api.stepfun.com/v1', protocol: 'openai', group: '国内官方' },
+  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'Claude（Anthropic）', baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic', group: '海外与聚合' },
+  { name: 'Gemini（Google AI Studio）', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', protocol: 'openai', group: '海外与聚合' },
+  { name: 'xAI（Grok）', baseUrl: 'https://api.x.ai/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'Mistral AI', baseUrl: 'https://api.mistral.ai/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'Together AI', baseUrl: 'https://api.together.xyz/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'Fireworks AI', baseUrl: 'https://api.fireworks.ai/inference/v1', protocol: 'openai', group: '海外与聚合' },
+  { name: 'ECNU', baseUrl: 'https://chat.ecnu.edu.cn/open/api/v1', protocol: 'openai', group: '高校专属' },
+]
 
 export function personalModels(providers: ModelProvider[]): PublicModel[] {
   return providers.flatMap((provider) => provider.models.map((model) => ({

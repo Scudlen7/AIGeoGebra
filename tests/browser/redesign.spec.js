@@ -298,6 +298,7 @@ test('a personal Claude provider can be discovered, selected and used to draw', 
   await page.setViewportSize({ width: 1440, height: 960 })
   await page.goto('/settings/models')
   const main = page.getByRole('main')
+  await expect(main.locator('.advanced summary')).toHaveText('高级设置：自定义模型供应商')
   await main.locator('.advanced summary').click()
   await main.getByRole('button', { name: '添加供应商', exact: true }).click()
   await main.getByLabel('供应商预设').selectOption('Claude（Anthropic）')

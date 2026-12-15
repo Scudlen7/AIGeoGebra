@@ -22,29 +22,82 @@ import { isCalculatorMode, modeDefinition, modeList } from './modes'
 import { authUser, loggedIn, pb } from './pb'
 import { fetchProviders, personalModels, preferredModel } from './providers'
 import { emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readPendingCloud, readPendingSession, readDraft, writeDraft, sessionStorageKey, writePendingCloud } from './session'
-import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound, ModeSession, SessionMap } from './types'
+import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound, ModeSession, SessionMap, TurnActivity } from './types'
 
 const minimumConversationShare = 30
 const maximumConversationShare = 65
 const defaultConversationShare = 36
 type ClearScope = 'board' | 'session' | 'recover'
+type SessionImage = { owner: string; turnIndex: number; dataUrl: string }
 
-function AssistantReply(props: { text: string }) {
+function formatDuration(ms: number) {
+  const seconds = Math.max(0.1, ms / 1000)
+  if (seconds < 60) return `${seconds.toFixed(1)} 秒`
+  const minutes = Math.floor(seconds / 60)
+  const rest = Math.round(seconds % 60)
+  return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分钟`
+}
+
+function AssistantReply(props: {
+  text: string
+  reasoning?: string
+  steps?: string[]
+  durationMs?: number
+  live?: boolean
+  activity?: TurnActivity | null
+  open?: boolean
+  onToggle?: (open: boolean) => void
+}) {
+  const stepList = () => props.live ? props.activity?.steps ?? [] : props.steps ?? []
+  const hasDetails = () => Boolean(props.live || props.reasoning || stepList().length)
   return <>
     <div class="assistant-label"><img src="/design/mark.svg" width="20" height="20" alt="" />数学助手</div>
-    <div class="md" ref={el => {
-      const layout = () => el.querySelectorAll<HTMLElement>('.katex-display').forEach(math => {
-        math.style.fontSize = ''
-        if (math.scrollWidth > math.clientWidth) math.style.fontSize = 'max(14px,.9em)'
-        const fade = () => math.classList.toggle('more-math', math.scrollLeft + math.clientWidth < math.scrollWidth - 1)
-        math.onscroll = fade
-        fade()
-      })
-      createResizeObserver(el, layout)
-      const observer = new MutationObserver(layout)
-      observer.observe(el, { childList: true })
-      onCleanup(() => observer.disconnect())
-    }} innerHTML={renderMarkdown(props.text)} />
+    <Show when={hasDetails()} fallback={
+      <Show when={props.durationMs}><p class="thinking-meta">工作 {formatDuration(props.durationMs!)}</p></Show>
+    }>
+      <details class="thinking-box" classList={{ 'is-live': Boolean(props.live) }}
+        open={props.live ? props.open : undefined}
+        onToggle={event => props.onToggle?.(event.currentTarget.open)}>
+        <summary>
+          <Show when={props.live}><span class="thinking-dot" aria-hidden="true" /></Show>
+          <span class="thinking-title">
+            {props.live
+              ? (props.activity?.label || '正在处理…')
+              : props.reasoning ? '思考过程' : `执行过程（${stepList().length} 步）`}
+          </span>
+          <Show when={props.durationMs != null}>
+            <span class="thinking-time">{props.live ? '已工作 ' : '工作 '}{formatDuration(props.durationMs!)}</span>
+          </Show>
+        </summary>
+        <Show when={stepList().length || props.reasoning}>
+          <div class="thinking-body">
+            <Show when={stepList().length}>
+              <ul class="thinking-steps">
+                <For each={stepList()}>{step => <li>{step}</li>}</For>
+              </ul>
+            </Show>
+            <Show when={props.reasoning}>
+              <div class="thinking-text">{props.reasoning}</div>
+            </Show>
+          </div>
+        </Show>
+      </details>
+    </Show>
+    <Show when={props.text}>
+      <div class="md" ref={el => {
+        const layout = () => el.querySelectorAll<HTMLElement>('.katex-display').forEach(math => {
+          math.style.fontSize = ''
+          if (math.scrollWidth > math.clientWidth) math.style.fontSize = 'max(14px,.9em)'
+          const fade = () => math.classList.toggle('more-math', math.scrollLeft + math.clientWidth < math.scrollWidth - 1)
+          math.onscroll = fade
+          fade()
+        })
+        createResizeObserver(el, layout)
+        const observer = new MutationObserver(layout)
+        observer.observe(el, { childList: true })
+        onCleanup(() => observer.disconnect())
+      }} innerHTML={renderMarkdown(props.text)} />
+    </Show>
   </>
 }
 
@@ -76,7 +129,13 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   })
   const [cloudSlots, setCloudSlots] = createSignal(emptyCloudMap())
   const [draft, setDraft] = createSignal('')
+  const [liveReasoning, setLiveReasoning] = createSignal('')
+  const [liveActivity, setLiveActivity] = createSignal<TurnActivity | null>(null)
+  const [liveThinkingOpen, setLiveThinkingOpen] = createSignal(true)
+  const [elapsedMs, setElapsedMs] = createSignal(0)
   const [running, setRunning] = createSignal(false)
+  const [thinkingEnabled, setThinkingEnabled] = makePersisted<boolean, Signal<boolean>>(createSignal(true), { name: 'aiggb.thinking' })
+  const [sessionImages, setSessionImages] = createSignal<Partial<Record<CalculatorMode, SessionImage>>>({})
   const [mobileView, setMobileView] = createSignal<'chat' | 'board'>('chat')
   const [conversationShare, setConversationShare] = makePersisted<number, Signal<number>>(createSignal(defaultConversationShare), {
     name: 'aiggb.conversation-share',
@@ -125,6 +184,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   let stopBoardChanges: (() => void) | undefined
   let snapshotTimer: number | undefined
   let syncTimer: number | undefined
+  let elapsedTimer: number | undefined
+  let userToggledThinking = false
   const cloudLoaded = new Set<CalculatorMode>()
   const revisions = new Map<CalculatorMode, number>()
   const saving = new Map<CalculatorMode, number>()
@@ -163,7 +224,36 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const canUseModel = () => Boolean(requestModel()) && !savingModel()
 
   const renderDraft = throttle((text: string) => setDraft(text), 80)
+  const renderReasoning = throttle((text: string) => setLiveReasoning(text), 80)
   const resizeThrottled = throttle((width: number, height: number) => resizeBoard(width, height), 120)
+
+  function stopLiveTurn() {
+    window.clearInterval(elapsedTimer)
+    elapsedTimer = undefined
+    renderDraft.clear()
+    renderReasoning.clear()
+    setDraft('')
+    setLiveReasoning('')
+    setLiveActivity(null)
+    setElapsedMs(0)
+    setRunning(false)
+  }
+
+  function activeSessionImage(target = activeMode()) {
+    const saved = sessionImages()[target]
+    const history = messagesFor(target)
+    if (!saved || saved.owner !== ownerId() || saved.turnIndex >= history.length || history[saved.turnIndex]?.role !== 'user') return undefined
+    return saved
+  }
+
+  function clearSessionImage(target = activeMode()) {
+    setSessionImages(current => {
+      if (!current[target]) return current
+      const next = { ...current }
+      delete next[target]
+      return next
+    })
+  }
 
   createResizeObserver(frame, (_, board) => resizeThrottled(board.clientWidth, board.clientHeight))
   createResizeObserver(() => [transcript, messagesEl], () => {
@@ -180,9 +270,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       return
     }
     controller?.abort()
-    renderDraft.clear()
-    setDraft('')
-    setRunning(false)
+    stopLiveTurn()
   }, { preventDefault: false })
   createShortcut(['Control', 'Enter'], () => {
     if (!focused() && !document.querySelector('dialog[open]')) void submit()
@@ -533,7 +621,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       loadGeneration += 1
       turnGeneration += 1
       controller?.abort()
-      renderDraft.clear()
+      stopLiveTurn()
+      setSessionImages({})
+      setImage('')
       window.clearTimeout(snapshotTimer)
       window.clearTimeout(syncTimer)
       stopBoardChanges?.()
@@ -546,8 +636,6 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       setPendingModes({})
       setRetryModes({})
       setSyncing(false)
-      setRunning(false)
-      setDraft('')
       followMessages = true
       setError('')
       setBoardReady(false)
@@ -576,7 +664,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     loadGeneration += 1
     cloudGeneration += 1
     controller?.abort()
-    renderDraft.clear()
+    stopLiveTurn()
     window.clearTimeout(snapshotTimer)
     window.clearTimeout(syncTimer)
     window.removeEventListener('pagehide', backupBeforeLeave)
@@ -588,7 +676,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const id = activeMode()
     turnGeneration += 1
     controller?.abort()
-    renderDraft.clear()
+    stopLiveTurn()
     window.clearTimeout(snapshotTimer)
     window.clearTimeout(syncTimer)
     if (modeDefinition(id).ready) {
@@ -600,12 +688,11 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       patchWorkspace(id, { report: { results: [], hint: '', objects: [], timeline } })
     } else {
       setImage('')
+      clearSessionImage(id)
       patchWorkspace(id, emptySession())
       followMessages = true
     }
-    setDraft('')
     setError('')
-    setRunning(false)
     if (scope === 'recover') setBoardReady(true)
     captureWorkspace()
     void syncCloud(id)
@@ -647,8 +734,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
 
   async function submit() {
     const picture = image()
-    const text = activeSession().input.trim() || (picture ? '请识别图片中的数学题，列出条件并解答，按需作图。' : '')
     const id = activeMode()
+    const carried = !picture ? activeSessionImage(id) : undefined
+    const text = activeSession().input.trim() || (picture ? '请识别图片中的数学题，列出条件并解答，按需作图。' : '')
     const model = requestModel()
     if (!text || compressing() || running() || !boardReady() || !model || savingModel() || !modeDefinition(id).ready) return
     captureWorkspace()
@@ -663,10 +751,27 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const previousRounds = rounds()
     const batches: CommandRound['batches'] = []
     const turnUnit = unit()
+    const turnStartedAt = Date.now()
+    const payloadMessages = picture
+      ? [...history.slice(0, -1), { role: 'user' as const, content: text, image: picture }]
+      : carried
+        ? history.map((item, idx) => idx === carried.turnIndex ? { ...item, image: carried.dataUrl } : item)
+        : history
     let streamedText = ''
+    let streamedReasoning = ''
+    let finishedMeta: { reasoning: string; durationMs: number; steps: string[] } | undefined
     let completed = false
+    userToggledThinking = false
     patchWorkspace(id, { messages: history, input: '', ...(id === 'scientific' ? { angleUnit: turnUnit } : {}) })
     setDraft('')
+    setLiveReasoning('')
+    setLiveActivity({ phase: 'thinking', label: thinkingEnabled() ? '正在深度思考…' : '正在分析题目…', steps: [] })
+    setLiveThinkingOpen(true)
+    setElapsedMs(0)
+    window.clearInterval(elapsedTimer)
+    elapsedTimer = window.setInterval(() => {
+      if (isCurrent()) setElapsedMs(Date.now() - turnStartedAt)
+    }, 200)
     setError('')
     setSyncNote({ ok: false, text: '' })
     setRunning(true)
@@ -676,14 +781,29 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         mode: id,
         angleUnit: turnUnit,
         model: model.id,
+        thinking: thinkingEnabled(),
         connection: model.connection,
-        messages: picture ? [...history.slice(0, -1), { role: 'user', content: text, image: picture }] : history,
+        messages: payloadMessages,
         previousResults: activeSession().report?.results,
         signal: requestController.signal,
         onText: (text) => {
           if (!isCurrent() || requestController.signal.aborted) return
           streamedText = text
+          if (text.trim() && !userToggledThinking) setLiveThinkingOpen(false)
           renderDraft(text)
+        },
+        onReasoning: (reasoningText) => {
+          if (!isCurrent() || requestController.signal.aborted) return
+          streamedReasoning = reasoningText
+          renderReasoning(reasoningText)
+        },
+        onActivity: (activity) => {
+          if (!isCurrent() || requestController.signal.aborted) return
+          setLiveActivity(activity)
+          if (activity.phase === 'answering' && !userToggledThinking) setLiveThinkingOpen(false)
+        },
+        onFinish: (meta) => {
+          finishedMeta = meta
         },
         onReport: (next) => {
           if (!isCurrent() || requestController.signal.aborted) return
@@ -695,11 +815,23 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       })
       if (!isCurrent()) return
       requestController.signal.throwIfAborted()
+      const durationMs = finishedMeta?.durationMs ?? Math.max(100, Date.now() - turnStartedAt)
+      const reasoning = finishedMeta?.reasoning || streamedReasoning.trim()
+      const steps = finishedMeta?.steps?.length ? finishedMeta.steps : undefined
       const finalMessages: ChatTurn[] = [
         ...history,
-        { role: 'assistant', content: answer || (id === 'scientific' || id === 'probability' || id === 'cas' ? '计算已完成。' : '作图已执行。') },
+        {
+          role: 'assistant',
+          content: answer || (id === 'scientific' || id === 'probability' || id === 'cas' ? '计算已完成。' : '作图已执行。'),
+          ...(reasoning ? { reasoning } : {}),
+          ...(steps ? { steps } : {}),
+          durationMs,
+        },
       ]
       patchWorkspace(id, { messages: finalMessages, input: '' })
+      if (picture) {
+        setSessionImages(current => ({ ...current, [id]: { owner, turnIndex: history.length - 1, dataUrl: picture } }))
+      }
       scheduleFit()
       setImage('')
       completed = true
@@ -707,15 +839,35 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       if (!isCurrent()) return
       if (!requestController.signal.aborted) {
         const message = reason instanceof Error ? reason.message : '模型请求失败'
-        setError(picture ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
+        setError(picture
+          ? '识图失败，请切换到支持图片和工具调用的模型。' + message
+          : carried
+            ? '追问携带原题图失败（当前模型可能不支持图片），可点击「清除题图」后继续文字追问。' + message
+            : message)
       }
     } finally {
       if (isCurrent()) {
+        window.clearInterval(elapsedTimer)
+        elapsedTimer = undefined
         renderDraft.clear()
+        renderReasoning.clear()
         if (!completed && streamedText.trim()) {
-          patchWorkspace(id, { messages: [...history, { role: 'assistant', content: streamedText }] })
+          patchWorkspace(id, {
+            messages: [
+              ...history,
+              {
+                role: 'assistant',
+                content: streamedText,
+                ...(streamedReasoning.trim() ? { reasoning: streamedReasoning.trim() } : {}),
+                durationMs: Math.max(100, Date.now() - turnStartedAt),
+              },
+            ],
+          })
         }
         setDraft('')
+        setLiveReasoning('')
+        setLiveActivity(null)
+        setElapsedMs(0)
         captureWorkspace()
         setRunning(false)
         void syncCloud(id)
@@ -927,7 +1079,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 <For each={messagesFor(activeMode())}>{(message, index) => (
                   <article class={message.role}>
                     <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
-                      <AssistantReply text={assistantText(message.content)} />
+                      <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
                       <Show when={drawingAt(index())}>{commands =>
                         <div class="result-actions">
                           <small>{activeMode() === 'probability' ? '分布与概率已更新' : ['scientific', 'cas'].includes(activeMode()) ? '计算已完成' : '图形已绘制'}</small>
@@ -944,9 +1096,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                     </Show>
                   </article>
                 )}</For>
-                <Show when={draft()}>
+                <Show when={running() || draft()}>
                   <article class="assistant" aria-label="数学助手">
-                    <AssistantReply text={draft()} />
+                    <AssistantReply text={draft()} reasoning={liveReasoning()} durationMs={elapsedMs()} live={running()} activity={liveActivity()}
+                      open={liveThinkingOpen()} onToggle={open => { if (open !== liveThinkingOpen()) { userToggledThinking = true; setLiveThinkingOpen(open) } }} />
                   </article>
                 </Show>
                 <Show when={error()}>
@@ -984,8 +1137,16 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 <QuestionTools prompt={activeSession().input} fill={fillExample} attach={attach} error={setError} />
               </fieldset>
               <Show when={compressing()}>正在压缩图片…</Show>
-              <Show when={image()}>
-                <div class="attachment"><img src={image()} alt="题图预览" /><small>仅发给本轮模型，不保存原图</small>
+              <Show when={image()} fallback={
+                <Show when={activeSessionImage()}>{(saved) => (
+                  <div class="attachment session-image">
+                    <img src={saved().dataUrl} alt="当前会话题图" />
+                    <small>追问自动携带本题图</small>
+                    <button type="button" class="btn ghost" disabled={running()} onClick={() => clearSessionImage()}>清除题图</button>
+                  </div>
+                )}</Show>
+              }>
+                <div class="attachment"><img src={image()} alt="题图预览" /><small>随本轮发送并在当前会话追问中自动携带</small>
                   <button type="button" class="btn ghost" disabled={running()} onClick={() => setImage('')}>移除</button>
                 </div>
               </Show>
@@ -1005,13 +1166,20 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 onKeyDown={onKeyDown}
               />
               <div class="composer-actions">
-                <div class="model-slot">
-                  <Show when={loggedIn() && models().length > 0} fallback={
-                    <p class="meta" title={requestModel()?.label}>{loadingModels() ? '正在读取模型…' : requestModel()?.label ?? '模型未配置'}</p>
-                  }>
-                    <ModelPicker models={models()} selected={requestModel()} disabled={running() || savingModel()}
-                      saving={savingModel()} onSelect={(id) => void chooseModel(id)} />
-                  </Show>
+                <div class="composer-controls">
+                  <div class="model-slot">
+                    <Show when={loggedIn() && models().length > 0} fallback={
+                      <p class="meta" title={requestModel()?.label}>{loadingModels() ? '正在读取模型…' : requestModel()?.label ?? '模型未配置'}</p>
+                    }>
+                      <ModelPicker models={models()} selected={requestModel()} disabled={running() || savingModel()}
+                        saving={savingModel()} onSelect={(id) => void chooseModel(id)} />
+                    </Show>
+                  </div>
+                  <button type="button" class="btn ghost thinking-toggle" aria-pressed={thinkingEnabled()}
+                    disabled={running()} title="开启后释放模型深度思考能力；关闭可加快简单作图并使用低温度"
+                    onClick={() => setThinkingEnabled(!thinkingEnabled())}>
+                    深度思考
+                  </button>
                 </div>
                 <Show when={running()} fallback={
                 <button
@@ -1021,7 +1189,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   <Icon name="arrow-right" />
                 </button>
                 }>
-                  <button type="button" class="btn composer-stop" onClick={() => { controller?.abort(); renderDraft.clear(); setDraft(''); setRunning(false) }}>停止</button>
+                  <button type="button" class="btn composer-stop" onClick={() => { controller?.abort(); stopLiveTurn() }}>停止</button>
                 </Show>
               </div>
               <p class="key-hint"><span class="wide-only">Enter 发送 · Shift+Enter 换行 · Esc 停止</span><span class="small-only">点击右侧按钮发送</span></p>

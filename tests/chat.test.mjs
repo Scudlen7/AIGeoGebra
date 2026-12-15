@@ -128,3 +128,87 @@ test('sends uploaded math images as inline model input', async () => {
   const user = state.requests[0].messages.find(message => message.role === 'user')
   assert.equal(user.content[1].image_url.url, image)
 })
+
+test('scientific and cas prompts prioritize smart calculation and hide internal variable names', async () => {
+  const { systemPrompt } = await loadTs('src/prompt.ts')
+  for (const mode of ['scientific', 'cas']) {
+    const prompt = systemPrompt(mode, [])
+    assert.match(prompt, /巧算/)
+    assert.match(prompt, /不要在解释中暴露/)
+    assert.match(prompt, /上传了题图/)
+  }
+})
+
+test('thinking mode unlocks reasoning streams, reports activity, and sets low math temperature safely', async () => {
+  const state = { requests: [], reasonings: [], activities: [], finish: null }
+  globalThis.__chatFixture = state
+  globalThis.window = { location: { origin: 'http://localhost' } }
+  const original = globalThis.fetch
+  const replies = [
+    [
+      { reasoning_content: '先观察 3.5 和 0.35 的十倍关系。' },
+      { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'applyCommands', arguments: '{"commands":["a=3.5*4+0.35*60"]}' } }] },
+    ],
+    [
+      { reasoning_content: '计算器返回 35，直接用提取公因数写出步骤。' },
+      { content: '结果为 35。' },
+    ],
+  ]
+  globalThis.fetch = async (_url, init) => {
+    state.requests.push(JSON.parse(init.body))
+    const deltas = replies.shift()
+    const isTool = Boolean(deltas.at(-1)?.tool_calls)
+    const events = deltas.map(delta => ({ id: 'test', created: 1, model: 'deepseek-flash', choices: [{ index: 0, delta, finish_reason: null }] }))
+    events.push({ id: 'test', created: 1, model: 'deepseek-flash', choices: [{ index: 0, delta: {}, finish_reason: isTool ? 'tool_calls' : 'stop' }] })
+    return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+  }
+  const { runTurn } = await loadTs('src/chat.ts', { mocks: {
+    './pb': 'export const authToken = () => ""',
+    './board': `export const listObjects = () => []
+      export const executeCommands = commands => ({ results: commands.map(command => ({ command, status: 'ok', labels: ['a'], value: '35', error: null })), objects: [], hint: '' })`,
+  } })
+  try {
+    const answer = await runTurn({
+      mode: 'scientific', model: 'deepseek-flash', thinking: true,
+      messages: [{ role: 'user', content: '计算 3.5*4+0.35*60' }],
+      signal: new AbortController().signal,
+      onText() {},
+      onReasoning: text => state.reasonings.push(text),
+      onActivity: activity => state.activities.push(activity),
+      onFinish: meta => { state.finish = meta },
+      onReport() {},
+    })
+    assert.equal(answer, '结果为 35。')
+    assert.equal(state.requests[0].thinking, undefined)
+    assert.equal(state.requests[0].temperature, 0.2)
+    assert.match(state.finish.reasoning, /先观察 3\.5 和 0\.35/)
+    assert.match(state.finish.reasoning, /提取公因数/)
+    assert.ok(state.finish.durationMs >= 100)
+    assert.equal(state.finish.steps.length, 1)
+    assert.ok(state.activities.some(item => item.phase === 'tool'))
+    assert.ok(state.activities.some(item => item.phase === 'answering'))
+
+    // Turning off thinking disables DeepSeek thinking explicitly and keeps low temperature.
+    replies.push([{ content: '已完成。' }])
+    await runTurn({
+      mode: 'scientific', model: 'deepseek-flash', thinking: false,
+      messages: [{ role: 'user', content: '1+1' }],
+      signal: new AbortController().signal,
+      onText() {},
+      onReport() {},
+    })
+    assert.deepEqual(state.requests.at(-1).thinking, { type: 'disabled' })
+    assert.equal(state.requests.at(-1).temperature, 0.2)
+
+    // Reasoning-only models like deepseek-reasoner omit temperature when thinking is enabled.
+    replies.push([{ content: '已完成。' }])
+    await runTurn({
+      mode: 'scientific', model: 'deepseek-reasoner', thinking: true,
+      messages: [{ role: 'user', content: '1+1' }],
+      signal: new AbortController().signal,
+      onText() {},
+      onReport() {},
+    })
+    assert.equal(state.requests.at(-1).temperature, undefined)
+  } finally { globalThis.fetch = original }
+})

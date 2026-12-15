@@ -827,6 +827,11 @@ export function restoreCommands(
   return runCommands(commands.flatMap(normalizeCommand), mode, options)
 }
 
+function hasUndefinedValue(value: string | null | undefined) {
+  if (!value) return false
+  return value === '?' || /(?:^|[\s(,=])\?(?:$|[\s),])/.test(value) || /\b(?:undefined|NaN)\b/i.test(value)
+}
+
 function runCommands(
   commands: string[],
   mode?: CalculatorMode,
@@ -848,16 +853,22 @@ function runCommands(
   if (mode === 'probability') {
     syncProbabilityCalculator(results.filter((item) => item.status === 'ok').map((item) => item.command))
   }
+  const warnings = results
+    .filter((item) => item.status === 'ok' && hasUndefinedValue(item.value))
+    .map((item) => `对象 ${item.labels[0] || item.command} 的结果为 ${item.value}（未定义/不存在），请检查条件或命令是否正确，切勿当作有效解。`)
   return {
     results,
     objects: listObjects(),
+    ...(warnings.length ? { warnings } : {}),
     hint: failed
       ? '有命令失败。请再次调用 applyCommands，只提交修正后的失败命令和尚未执行的命令，不要重复已成功的命令。'
-      : mode === 'scientific' || mode === 'cas'
-        ? '全部算式已成功。不要再调用工具。请用中文说明计算过程，并写出结果。'
-        : mode === 'probability'
-          ? '全部命令已成功。不要再调用工具。请用中文说明分布和概率，并写出结果。'
-          : '请核对构造并引用画板的 value。缺少必要的测量值时先补充测量，再用中文解释图形。',
+      : warnings.length
+        ? '部分对象结果为未定义（?），请先检查条件、方程或命令是否正确；若属于构造失误请修正，若数学上确实无解请明确向用户说明。'
+        : mode === 'scientific' || mode === 'cas'
+          ? '全部算式已成功。不要再调用工具。请用中文说明计算过程，并写出结果。'
+          : mode === 'probability'
+            ? '全部命令已成功。不要再调用工具。请用中文说明分布和概率，并写出结果。'
+            : '请核对构造并引用画板的 value。缺少必要的测量值时先补充测量，再用中文解释图形。',
   }
 }
 
