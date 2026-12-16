@@ -1051,6 +1051,9 @@ test('mobile guests can attach multiple images and files, preview them in a moda
   // Open image modal, switch to next image, and close via close button.
   await page.getByRole('button', { name: '查看图片：fig1.png' }).click()
   await expect(page.locator('.attachment-modal[open] .attachment-modal-img')).toBeVisible()
+  const closeBox = await page.getByRole('button', { name: '关闭预览' }).boundingBox()
+  expect(closeBox).toBeTruthy()
+  expect(Math.abs(closeBox.width - closeBox.height)).toBeLessThanOrEqual(1)
   await expect(page.locator('.attachment-modal')).toContainText('1 / 2')
   await page.getByRole('button', { name: '下一张' }).click()
   await expect(page.locator('.attachment-modal')).toContainText('2 / 2')
