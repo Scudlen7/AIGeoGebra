@@ -37,7 +37,11 @@ export async function loadTs(filename, { mocks = {}, source } = {}) {
       setup(build) {
         build.onResolve({ filter: /.*/ }, (args) => {
           if (Object.hasOwn(mocks, args.path)) return { path: args.path, namespace: 'test-mock' }
+          if (args.path.endsWith('?url')) return { path: args.path, namespace: 'test-asset-url' }
         })
+        build.onLoad({ filter: /.*/, namespace: 'test-asset-url' }, () => ({
+          contents: 'export default ""', loader: 'js',
+        }))
         build.onLoad({ filter: /.*/, namespace: 'test-mock' }, (args) => ({
           contents: mocks[args.path], loader: 'js', resolveDir: process.cwd(),
         }))

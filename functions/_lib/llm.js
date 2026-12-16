@@ -198,6 +198,8 @@ function prepareBody(raw, modelId) {
   }
 }
 
+export const MAX_REQUEST_IMAGES = 6
+
 export function validImages(messages) {
   if (!Array.isArray(messages)) return messages === undefined
   let count = 0
@@ -205,7 +207,7 @@ export function validImages(messages) {
     if (!Array.isArray(message?.content)) continue
     for (const part of message.content) {
       if (part?.type !== 'image_url' && part?.type !== 'image') continue
-      if (message.role !== 'user' || ++count > 1) return false
+      if (message.role !== 'user' || ++count > MAX_REQUEST_IMAGES) return false
       const url = part.type === 'image_url' ? part.image_url?.url
         : part.source?.type === 'base64' && part.source.media_type === 'image/jpeg'
           ? 'data:image/jpeg;base64,' + part.source.data : ''
@@ -226,7 +228,7 @@ export async function proxyLlm(request, env) {
   let requested = ''
   try {
     const body = JSON.parse(rawBody || '{}')
-    if (!validImages(body.messages)) return json({ error: '仅支持一张不超过 1.2 MB 的 JPEG 题图' }, 400)
+    if (!validImages(body.messages)) return json({ error: '单轮最多支持 6 张不超过 1.2 MB 的 JPEG 图片' }, 400)
     requested = String(body.model || '')
   } catch {
     return json({ error: '请求格式不正确' }, 400)

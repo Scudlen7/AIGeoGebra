@@ -28,7 +28,7 @@ function listingOf(objects: GgbObject[], recent: string[]) {
   return context.omitted ? `${listing}\n另有 ${context.omitted} 个对象未列出。优先列出近期引用和新建的对象，未列出不代表不存在。` : listing
 }
 
-const imageRule = '- 当用户上传了题图时，先用简洁准确的中文和 LaTeX 完整列出原题文字、已知条件、关键数据与图形要素，再解答或作图，确保后续追问不丢失原题信息。'
+const imageRule = '- 当用户上传了题图或附件文件时，先用简洁准确的中文和 LaTeX 完整列出原题文字、已知条件、关键数据与图形要素，再解答或作图，确保后续追问不丢失原题信息。'
 
 const sharedRules = `规则：
 - 默认用三段以内写出结论、核心步骤和关键数值。不要暴露 t1、f、g、c 等内部代号、“画板回传值”等实现术语或自我纠错过程。

@@ -1162,11 +1162,308 @@
   .handout .katex-display>.katex { white-space:normal; width:auto }
 }
 
-.question-tools,.attachment { display:flex; align-items:center; gap:var(--s1) }
+.question-tools { display:flex; align-items:center; gap:var(--s1) }
 .workbench .question-tools .btn { font-size:12px; padding:var(--s1) var(--s2); min-height:32px; white-space:nowrap }
 .question-tools .menu { top:auto; bottom:100%; left:0; right:auto; min-width:180px; max-height:30dvh }
-.attachment img { width:64px; height:48px; object-fit:contain }
-.attachment small { font-size:12px }
+.workbench .composer.is-dragging {
+  border-color:var(--accent);
+  border-style:dashed;
+  background:color-mix(in srgb,var(--accent) 6%,var(--control));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)
+}
+.workbench .composer-drop-hint,.workbench .attachment-status {
+  margin:var(--s2) 0 var(--s1);
+  font-size:12px;
+  color:var(--accent)
+}
+.workbench .attachment-status { color:var(--muted) }
+.workbench .attachment-strip {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  margin-top:var(--s2);
+  padding:6px 6px 2px 0
+}
+.workbench .attachment-strip.compact {
+  margin:0 0 var(--s2);
+  padding:0;
+  gap:8px
+}
+.workbench .attachment-tile {
+  position:relative;
+  flex:none
+}
+.workbench .attachment-open {
+  display:flex;
+  align-items:center;
+  padding:0;
+  border:1px solid var(--rim);
+  border-radius:12px;
+  background:var(--panel);
+  color:var(--text);
+  overflow:hidden;
+  cursor:pointer;
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease
+}
+.workbench .attachment-open:hover {
+  border-color:var(--accent);
+  box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 16%,transparent)
+}
+.workbench .attachment-open:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px
+}
+.workbench .attachment-image-btn {
+  width:64px;
+  height:64px;
+  cursor:zoom-in
+}
+.workbench .attachment-strip.compact .attachment-image-btn {
+  width:56px;
+  height:56px;
+  border-radius:10px
+}
+.workbench .attachment-image-btn img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover
+}
+.workbench .attachment-file-btn {
+  height:64px;
+  min-width:152px;
+  max-width:220px;
+  padding:0 12px 0 10px;
+  gap:10px;
+  text-align:left;
+  background:color-mix(in srgb,var(--soft) 72%,var(--panel))
+}
+.workbench .attachment-strip.compact .attachment-file-btn {
+  height:56px;
+  min-width:136px;
+  max-width:204px;
+  border-radius:10px
+}
+.workbench .attachment-badge {
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:34px;
+  height:34px;
+  padding:0 6px;
+  border-radius:8px;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.03em;
+  color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 13%,var(--panel))
+}
+.workbench .attachment-badge.is-pdf {
+  color:#c93b2b;
+  background:color-mix(in srgb,#c93b2b 12%,var(--panel))
+}
+.workbench .attachment-file-meta {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0
+}
+.workbench .attachment-file-name {
+  font-size:12.5px;
+  font-weight:600;
+  line-height:1.3;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.workbench .attachment-file-sub {
+  font-size:11px;
+  line-height:1.3;
+  color:var(--muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.workbench .attachment-remove {
+  position:absolute;
+  top:-6px;
+  right:-6px;
+  z-index:2;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:22px;
+  padding:0;
+  border:2px solid var(--control);
+  border-radius:50%;
+  background:rgba(24,32,36,.84);
+  color:#fff;
+  cursor:pointer;
+  transition:background-color .15s ease,transform .15s ease
+}
+.workbench .attachment-remove:hover:not(:disabled) {
+  background:#c93b2b;
+  transform:scale(1.06)
+}
+.workbench .attachment-remove:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px
+}
+.workbench .attachment-remove:disabled {
+  opacity:.45;
+  cursor:not-allowed
+}
+.workbench .attachment-remove .icon {
+  width:11px;
+  height:11px
+}
+.attachment-modal {
+  margin:auto;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:var(--text);
+  max-width:min(94vw,960px);
+  max-height:90dvh;
+  overflow:visible
+}
+.attachment-modal::backdrop {
+  background:rgba(12,18,22,.72);
+  backdrop-filter:blur(6px)
+}
+.attachment-modal-card {
+  display:flex;
+  flex-direction:column;
+  min-width:min(320px,90vw);
+  max-width:min(94vw,960px);
+  max-height:90dvh;
+  border:1px solid var(--rim);
+  border-radius:var(--r-card);
+  background:var(--panel);
+  box-shadow:0 24px 64px rgba(0,0,0,.35);
+  overflow:hidden
+}
+.attachment-modal-card.is-text-preview {
+  width:min(88vw,720px)
+}
+.attachment-modal-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--s3);
+  padding:12px 16px;
+  border-bottom:1px solid var(--border);
+  background:color-mix(in srgb,var(--soft) 55%,var(--panel))
+}
+.attachment-modal-title {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0
+}
+.attachment-modal-heading {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0
+}
+.attachment-modal-heading strong {
+  font-size:14px;
+  font-weight:600;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.attachment-modal-heading small {
+  font-size:12px;
+  color:var(--muted)
+}
+.attachment-modal-close {
+  flex:none;
+  width:34px;
+  height:34px;
+  border-radius:50%
+}
+.attachment-modal-stage {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+  background:color-mix(in srgb,var(--soft) 45%,var(--panel));
+  min-height:220px
+}
+.attachment-modal-img {
+  display:block;
+  max-width:min(88vw,900px);
+  max-height:calc(88dvh - 104px);
+  width:auto;
+  height:auto;
+  border-radius:8px;
+  object-fit:contain;
+  box-shadow:0 8px 28px rgba(0,0,0,.18)
+}
+.attachment-modal-nav {
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:40px;
+  height:40px;
+  border:1px solid rgba(255,255,255,.22);
+  border-radius:50%;
+  background:rgba(16,24,28,.66);
+  color:#fff;
+  font-size:24px;
+  line-height:1;
+  cursor:pointer;
+  transition:background-color .15s ease,transform .15s ease
+}
+.attachment-modal-nav:hover {
+  background:rgba(16,24,28,.88)
+}
+.attachment-modal-nav:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px
+}
+.attachment-modal-nav.is-prev { left:16px }
+.attachment-modal-nav.is-next { right:16px }
+.attachment-modal-doc {
+  display:flex;
+  flex-direction:column;
+  min-height:160px;
+  max-height:calc(86dvh - 72px);
+  padding:14px 16px 18px;
+  gap:10px
+}
+.attachment-modal-tip {
+  margin:0;
+  padding:8px 12px;
+  border-radius:8px;
+  background:color-mix(in srgb,var(--accent) 9%,var(--panel));
+  color:var(--muted);
+  font-size:12px
+}
+.attachment-modal-text {
+  margin:0;
+  padding:12px 14px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:color-mix(in srgb,var(--soft) 50%,var(--panel));
+  font-family:inherit;
+  font-size:13.5px;
+  line-height:1.65;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  overflow:auto;
+  flex:1
+}
+.workbench .user p { margin:0 }
 @media(max-height:500px) {
   .workbench .composer { max-height:65dvh; overflow:auto }
   .key-hint { margin:0 }
@@ -1297,12 +1594,4 @@
   color:var(--muted);
   font-variant-numeric:tabular-nums
 }
-.workbench .attachment.session-image {
-  padding-block:2px;
-  color:var(--muted)
-}
-.workbench .attachment.session-image img {
-  width:40px;
-  height:30px;
-  border-radius:4px
-}
+

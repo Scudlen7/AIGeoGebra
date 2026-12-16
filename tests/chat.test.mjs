@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTs } from './load-ts.mjs'
 
-async function chatFixture(replies, { objects = [], prompt = '继续作图', image, previousResults } = {}) {
+async function chatFixture(replies, { objects = [], prompt = '继续作图', image, images, previousResults } = {}) {
   const state = { requests: [], executions: [], texts: [], reports: [], objects }
   globalThis.__chatFixture = state
   globalThis.window = { location: { origin: 'http://localhost' } }
@@ -27,7 +27,7 @@ async function chatFixture(replies, { objects = [], prompt = '继续作图', ima
       }`,
   } })
   try {
-    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: prompt, image }], previousResults, signal: new AbortController().signal,
+    state.answer = await runTurn({ mode: 'geometry', model: 'test', messages: [{ role: 'user', content: prompt, image, images }], previousResults, signal: new AbortController().signal,
       onText: text => state.texts.push(text), onReport: report => state.reports.push(report) })
     return state
   } finally { globalThis.fetch = original }
@@ -122,11 +122,18 @@ test('a canceled turn cannot execute a late model tool call on the board', async
   delete globalThis.__chatTest
 })
 
-test('sends uploaded math images as inline model input', async () => {
-  const image = 'data:image/jpeg;base64,/9j/2Q=='
-  const state = await chatFixture([{ text: '画出圆。' }], { image })
-  const user = state.requests[0].messages.find(message => message.role === 'user')
-  assert.equal(user.content[1].image_url.url, image)
+test('sends single and multiple uploaded math images as inline model input', async () => {
+  const imageA = 'data:image/jpeg;base64,/9j/2Q=='
+  const imageB = 'data:image/jpeg;base64,/9j/AA=='
+  const single = await chatFixture([{ text: '画出圆。' }], { image: imageA })
+  const singleUser = single.requests[0].messages.find(message => message.role === 'user')
+  assert.equal(singleUser.content[1].image_url.url, imageA)
+
+  const multi = await chatFixture([{ text: '已分析两张图。' }], { images: [imageA, imageB] })
+  const multiUser = multi.requests[0].messages.find(message => message.role === 'user')
+  assert.equal(multiUser.content.length, 3)
+  assert.equal(multiUser.content[1].image_url.url, imageA)
+  assert.equal(multiUser.content[2].image_url.url, imageB)
 })
 
 test('scientific and cas prompts prioritize smart calculation and hide internal variable names', async () => {

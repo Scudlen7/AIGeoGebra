@@ -4,7 +4,16 @@ import { createResizeObserver } from '@solid-primitives/resize-observer'
 import { throttle } from '@solid-primitives/scheduled'
 import { makePersisted } from '@solid-primitives/storage'
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Signal } from 'solid-js'
-import { QuestionTools, compressQuestion } from './QuestionTools'
+import { QuestionTools } from './QuestionTools'
+import { AttachmentList, AttachmentPreviewModal, type AttachmentPreviewState } from './AttachmentStrip'
+import {
+  buildAttachmentPayload,
+  countAttachmentImages,
+  MAX_ATTACHMENTS,
+  MAX_IMAGES,
+  prepareAttachment,
+  type ComposerAttachment,
+} from './attachments'
 import { toast } from './Toast'
 import { Share } from './Share'
 import { AccountBar } from './AccountBar'
@@ -28,7 +37,7 @@ const minimumConversationShare = 30
 const maximumConversationShare = 65
 const defaultConversationShare = 36
 type ClearScope = 'board' | 'session' | 'recover'
-type SessionImage = { owner: string; turnIndex: number; dataUrl: string }
+type ModeTurnAttachments = { owner: string; turns: Record<number, ComposerAttachment[]> }
 
 function formatDuration(ms: number) {
   const seconds = Math.max(0.1, ms / 1000)
@@ -135,7 +144,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [elapsedMs, setElapsedMs] = createSignal(0)
   const [running, setRunning] = createSignal(false)
   const [thinkingEnabled, setThinkingEnabled] = makePersisted<boolean, Signal<boolean>>(createSignal(true), { name: 'aiggb.thinking' })
-  const [sessionImages, setSessionImages] = createSignal<Partial<Record<CalculatorMode, SessionImage>>>({})
+  const [turnAttachments, setTurnAttachments] = createSignal<Partial<Record<CalculatorMode, ModeTurnAttachments>>>({})
   const [mobileView, setMobileView] = createSignal<'chat' | 'board'>('chat')
   const [conversationShare, setConversationShare] = makePersisted<number, Signal<number>>(createSignal(defaultConversationShare), {
     name: 'aiggb.conversation-share',
@@ -150,8 +159,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [retryModes, setRetryModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
   const [syncing, setSyncing] = createSignal(false)
   const [focused, setFocused] = createSignal(false)
-  const [image, setImage] = createSignal('')
-  const [compressing, setCompressing] = createSignal(false)
+  const [attachments, setAttachments] = createSignal<ComposerAttachment[]>([])
+  const [attaching, setAttaching] = createSignal(false)
+  const [draggingFiles, setDraggingFiles] = createSignal(false)
+  const [preview, setPreview] = createSignal<AttachmentPreviewState | null>(null)
   const [editingName, setEditingName] = createSignal(false)
   const [sharing, setSharing] = createSignal(false)
   const [presentation, setPresentation] = createSignal(false)
@@ -164,6 +175,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const [angleUnit, setAngleUnit] = makePersisted<AngleUnit, Signal<AngleUnit>>(createSignal<AngleUnit>('degree'), {
     name: 'aiggb.angle',
   })
+  let dragDepth = 0
   let host: HTMLDivElement | undefined
   let dividerGrabOffset = 0
   let inputEl: HTMLTextAreaElement | undefined
@@ -241,15 +253,15 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     setRunning(false)
   }
 
-  function activeSessionImage(target = activeMode()) {
-    const saved = sessionImages()[target]
+  function attachmentsAt(turnIndex: number, target = activeMode()) {
+    const saved = turnAttachments()[target]
     const history = messagesFor(target)
-    if (!saved || saved.owner !== ownerId() || saved.turnIndex >= history.length || history[saved.turnIndex]?.role !== 'user') return undefined
-    return saved
+    if (!saved || saved.owner !== ownerId() || turnIndex >= history.length || history[turnIndex]?.role !== 'user') return undefined
+    return saved.turns[turnIndex]
   }
 
-  function clearSessionImage(target = activeMode()) {
-    setSessionImages(current => {
+  function clearTurnAttachments(target = activeMode()) {
+    setTurnAttachments(current => {
       if (!current[target]) return current
       const next = { ...current }
       delete next[target]
@@ -508,7 +520,9 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     setSyncNote({ ok: false, text: '' })
     followMessages = true
     setRunning(false)
-    setImage('')
+    setAttachments([])
+    setDraggingFiles(false)
+    dragDepth = 0
     setMode(next)
     props.onTrialModeChange?.(next)
     setWorkspaceReady(false)
@@ -633,8 +647,11 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       turnGeneration += 1
       controller?.abort()
       stopLiveTurn()
-      setSessionImages({})
-      setImage('')
+      setTurnAttachments({})
+      setAttachments([])
+      setDraggingFiles(false)
+      dragDepth = 0
+      setPreview(null)
       window.clearTimeout(snapshotTimer)
       window.clearTimeout(syncTimer)
       stopBoardChanges?.()
@@ -698,8 +715,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
       const timeline = rounds().map(round => ({ ...round, archived: true }))
       patchWorkspace(id, { report: { results: [], hint: '', objects: [], timeline } })
     } else {
-      setImage('')
-      clearSessionImage(id)
+      setAttachments([])
+      clearTurnAttachments(id)
       patchWorkspace(id, emptySession())
       followMessages = true
     }
@@ -732,24 +749,45 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     inputEl?.focus()
   }
 
-  async function attach(file: File) {
-    if (compressing() || running()) return
+  async function attach(files: File[]) {
+    if (!files.length || attaching() || running()) return
     const generation = loadGeneration
-    setCompressing(true)
+    setAttaching(true)
+    const next = [...attachments()]
+    let firstError = ''
     try {
-      const data = await compressQuestion(file)
-      if (generation === loadGeneration) { setImage(data); setError('') }
-    } catch { setError('无法读取图片，请换用清晰的 PNG、JPEG 或 WebP 题图。') }
-    finally { setCompressing(false) }
+      for (const file of files) {
+        if (next.length >= MAX_ATTACHMENTS) {
+          firstError ||= `单轮最多添加 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分。`
+          break
+        }
+        const remainingImageSlots = Math.max(0, MAX_IMAGES - countAttachmentImages(next))
+        try {
+          const item = await prepareAttachment(file, { remainingImageSlots })
+          if (generation !== loadGeneration) return
+          next.push(item)
+          setAttachments([...next])
+        } catch (reason) {
+          const message = reason instanceof Error ? reason.message : '无法读取所选文件，请重试。'
+          firstError ||= message
+        }
+      }
+      if (generation === loadGeneration) setError(firstError)
+    } finally {
+      setAttaching(false)
+    }
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments(current => current.filter(item => item.id !== id))
   }
 
   async function submit() {
-    const picture = image()
+    const pending = attachments()
     const id = activeMode()
-    const carried = !picture ? activeSessionImage(id) : undefined
-    const text = activeSession().input.trim() || (picture ? '请识别图片中的数学题，列出条件并解答，按需作图。' : '')
+    const { displayText, promptText, images } = buildAttachmentPayload(pending, activeSession().input)
     const model = requestModel()
-    if (!text || compressing() || running() || !boardReady() || !model || savingModel() || !modeDefinition(id).ready) return
+    if (!displayText || attaching() || running() || !boardReady() || !model || savingModel() || !modeDefinition(id).ready) return
     captureWorkspace()
     controller?.abort()
     const requestController = new AbortController()
@@ -757,22 +795,28 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     const generation = ++turnGeneration
     const owner = ownerId()
     const isCurrent = () => generation === turnGeneration && owner === ownerId() && id === activeMode()
-    const history: ChatTurn[] = [...activeSession().messages, { role: 'user', content: text }]
+    const turnIndex = activeSession().messages.length
+    const history: ChatTurn[] = [...activeSession().messages, { role: 'user', content: displayText }]
     const turn = history.filter(message => message.role === 'user').length
     const previousRounds = rounds()
     const batches: CommandRound['batches'] = []
     const turnUnit = unit()
     const turnStartedAt = Date.now()
-    const payloadMessages = picture
-      ? [...history.slice(0, -1), { role: 'user' as const, content: text, image: picture }]
-      : carried
-        ? history.map((item, idx) => idx === carried.turnIndex ? { ...item, image: carried.dataUrl } : item)
-        : history
+    const payloadMessages: ChatTurn[] = pending.length
+      ? [...history.slice(0, -1), { role: 'user' as const, content: promptText, ...(images.length ? { images } : {}) }]
+      : history
     let streamedText = ''
     let streamedReasoning = ''
     let finishedMeta: { reasoning: string; durationMs: number; steps: string[] } | undefined
     let completed = false
     userToggledThinking = false
+    if (pending.length) {
+      setTurnAttachments(current => {
+        const existing = current[id]?.owner === owner ? current[id]!.turns : {}
+        return { ...current, [id]: { owner, turns: { ...existing, [turnIndex]: pending } } }
+      })
+      setAttachments([])
+    }
     patchWorkspace(id, { messages: history, input: '', ...(id === 'scientific' ? { angleUnit: turnUnit } : {}) })
     setDraft('')
     setLiveReasoning('')
@@ -840,21 +884,15 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         },
       ]
       patchWorkspace(id, { messages: finalMessages, input: '' })
-      if (picture) {
-        setSessionImages(current => ({ ...current, [id]: { owner, turnIndex: history.length - 1, dataUrl: picture } }))
-      }
       scheduleFit()
-      setImage('')
       completed = true
     } catch (reason) {
       if (!isCurrent()) return
       if (!requestController.signal.aborted) {
         const message = reason instanceof Error ? reason.message : '模型请求失败'
-        setError(picture
+        setError(images.length
           ? '识图失败，请切换到支持图片和工具调用的模型。' + message
-          : carried
-            ? '追问携带原题图失败（当前模型可能不支持图片），可点击「清除题图」后继续文字追问。' + message
-            : message)
+          : message)
       }
     } finally {
       if (isCurrent()) {
@@ -1110,7 +1148,18 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               <div class="message-list" ref={messagesEl}>
                 <For each={messagesFor(activeMode())}>{(message, index) => (
                   <article class={message.role}>
-                    <Show when={message.role === 'assistant'} fallback={<p>{message.content}</p>}>
+                    <Show when={message.role === 'assistant'} fallback={
+                      <>
+                        <Show when={attachmentsAt(index())}>{(items) => (
+                          <AttachmentList
+                            items={items()}
+                            compact
+                            onPreview={(list, itemIndex) => setPreview({ items: list, index: itemIndex })}
+                          />
+                        )}</Show>
+                        <p>{message.content}</p>
+                      </>
+                    }>
                       <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
                       <Show when={drawingAt(index())}>{commands =>
                         <div class="result-actions">
@@ -1147,7 +1196,33 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               </div>
             </div>
 
-            <form class="composer"
+            <form
+              class="composer"
+              classList={{ 'is-dragging': draggingFiles() }}
+              onDragEnter={(event) => {
+                if (running() || !workspaceReady()) return
+                if (!event.dataTransfer?.types?.includes('Files')) return
+                event.preventDefault()
+                dragDepth += 1
+                setDraggingFiles(true)
+              }}
+              onDragOver={(event) => {
+                if (running() || !workspaceReady()) return
+                if (!event.dataTransfer?.types?.includes('Files')) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'copy'
+              }}
+              onDragLeave={() => {
+                if (dragDepth > 0 && --dragDepth === 0) setDraggingFiles(false)
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                dragDepth = 0
+                setDraggingFiles(false)
+                if (running() || !workspaceReady()) return
+                const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : []
+                if (files.length) void attach(files)
+              }}
               onSubmit={(event) => {
                 event.preventDefault()
                 void submit()
@@ -1168,24 +1243,33 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               <fieldset disabled={running() || !workspaceReady()} class="question-input">
                 <QuestionTools prompt={activeSession().input} fill={fillExample} attach={attach} error={setError} />
               </fieldset>
-              <Show when={compressing()}>正在压缩图片…</Show>
-              <Show when={image()} fallback={
-                <Show when={activeSessionImage()}>{(saved) => (
-                  <div class="attachment session-image">
-                    <img src={saved().dataUrl} alt="当前会话题图" />
-                    <small>追问自动携带本题图</small>
-                    <button type="button" class="btn ghost" disabled={running()} onClick={() => clearSessionImage()}>清除题图</button>
-                  </div>
-                )}</Show>
-              }>
-                <div class="attachment"><img src={image()} alt="题图预览" /><small>随本轮发送并在当前会话追问中自动携带</small>
-                  <button type="button" class="btn ghost" disabled={running()} onClick={() => setImage('')}>移除</button>
-                </div>
+              <Show when={draggingFiles()}>
+                <p class="composer-drop-hint" role="status">松开即可添加到本轮附件（支持图片、PDF 及文本文件）</p>
+              </Show>
+              <Show when={attaching()}>
+                <p class="attachment-status" role="status">正在处理附件…</p>
+              </Show>
+              <Show when={attachments().length > 0}>
+                <AttachmentList
+                  items={attachments()}
+                  removable
+                  disabled={running()}
+                  onRemove={removeAttachment}
+                  onPreview={(list, itemIndex) => setPreview({ items: list, index: itemIndex })}
+                />
               </Show>
               <textarea
                 onPaste={event => {
-                  const file = event.clipboardData?.files[0]
-                  if (file?.type.startsWith('image/')) { event.preventDefault(); void attach(file) }
+                  const files = event.clipboardData?.files?.length
+                    ? Array.from(event.clipboardData.files)
+                    : Array.from(event.clipboardData?.items ?? [])
+                        .filter(item => item.kind === 'file')
+                        .map(item => item.getAsFile())
+                        .filter((file): file is File => Boolean(file))
+                  if (files.length) {
+                    event.preventDefault()
+                    void attach(files)
+                  }
                 }}
                 id="math-prompt"
                 ref={inputEl}
@@ -1216,7 +1300,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                 <Show when={running()} fallback={
                 <button
                   type="submit" class="btn composer-send" aria-label={current().submitLabel} title="Enter 发送，Shift + Enter 换行"
-                  disabled={running() || !boardReady() || !canUseModel() || !current().ready || compressing() || (!image() && !activeSession().input.trim())}
+                  disabled={running() || !boardReady() || !canUseModel() || !current().ready || attaching() || (!attachments().length && !activeSession().input.trim())}
                 >
                   <Icon name="arrow-right" />
                 </button>
@@ -1347,6 +1431,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         </aside>
       </Show>
       <Show when={sharing() && activeSession().id}>{id => <Share id={id()} close={() => setSharing(false)} />}</Show>
+      <AttachmentPreviewModal state={preview()} onClose={() => setPreview(null)} />
       {confirmation.dialog}
       <footer class="workspace-footer"><span>{loggedIn() ? (activeSession().id ? '登录会话 · 自动保存到云端' : '本机草稿 · 发送消息后保存到云端') : '访客模式 · 会话保存在本机'}</span></footer>
     </div>

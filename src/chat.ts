@@ -76,9 +76,13 @@ export async function runTurn(options: {
 
   let messages: ModelMessage[] = options.messages.map(message => {
     if (message.role === 'assistant') return { role: 'assistant', content: assistantText(message.content) }
-    return { role: 'user', content: message.image
-      ? [{ type: 'text', text: message.content }, { type: 'image', image: message.image }]
-      : message.content }
+    const images = message.images?.length ? message.images : message.image ? [message.image] : []
+    return {
+      role: 'user',
+      content: images.length
+        ? [{ type: 'text', text: message.content }, ...images.map(image => ({ type: 'image' as const, image }))]
+        : message.content,
+    }
   })
   const startedAt = Date.now()
   let calls = 0

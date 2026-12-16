@@ -142,13 +142,17 @@ test('non-streaming JSON responses retain their usage totals', async () => {
   })
 })
 
-test('image input rejects remote URLs, invalid encodings and oversized attachments', async () => {
+test('image input accepts up to 6 valid JPEGs and rejects remote URLs, invalid encodings, oversized or excess attachments', async () => {
   const { validImages } = await import('../functions/_lib/llm.js')
-  const message = url => [{ role: 'user', content: [{ type: 'image_url', image_url: { url } }] }]
+  const valid = 'data:image/jpeg;base64,/9j/2Q=='
+  const message = (...urls) => [{ role: 'user', content: urls.map(url => ({ type: 'image_url', image_url: { url } })) }]
   assert.equal(validImages(message('https://example.com/image.png')), false)
   assert.equal(validImages(message('data:image/jpeg;base64,abc!')), false)
   assert.equal(validImages(message('data:image/jpeg;base64,/9j/' + 'A'.repeat(1600000))), false)
-  assert.equal(validImages(message('data:image/jpeg;base64,/9j/2Q==')), true)
+  assert.equal(validImages(message(valid)), true)
+  assert.equal(validImages(message(valid, valid, valid, valid, valid, valid)), true)
+  assert.equal(validImages(message(valid, valid, valid, valid, valid, valid, valid)), false)
+  assert.equal(validImages([{ role: 'assistant', content: [{ type: 'image_url', image_url: { url: valid } }] }]), false)
 })
 
 test('generateSessionTitle requires login, works with platform key, disables thinking, and records token usage', async () => {

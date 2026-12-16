@@ -1027,17 +1027,48 @@ test('rename, export, open a class link and render the shared board without writ
   await expect(page.locator('textarea')).toHaveCount(0)
 })
 
-test('mobile guests can attach a question and fill a template', async ({ page }) => {
+test('mobile guests can attach multiple images and files, preview them in a modal, and remove them via corner close button', async ({ page }) => {
   await mockServices(page)
   await page.setViewportSize({ width: 540, height: 900 })
   await page.goto('/try')
   await page.getByRole('button', { name: '题型模板' }).click()
   await page.getByRole('button', { name: '几何 · 三角形外接圆' }).click()
   await expect(page.locator('#math-prompt')).toHaveValue(/三角形/)
-  await page.locator('input[type=file]').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: await page.screenshot() })
-  await expect(page.getByAltText('题图预览')).toHaveAttribute('src', /^data:image\/jpeg/)
-  await page.getByRole('button', { name: '移除', exact: true }).click()
-  await expect(page.getByAltText('题图预览')).toHaveCount(0)
+
+  const png = await page.screenshot()
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'fig1.png', mimeType: 'image/png', buffer: png },
+    { name: 'fig2.png', mimeType: 'image/png', buffer: png },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('已知三角形 ABC，AB=5') },
+  ])
+
+  await expect(page.locator('.composer .attachment-tile.is-image img')).toHaveCount(2)
+  await expect(page.locator('.composer .attachment-tile.is-image img').first()).toHaveAttribute('src', /^data:image\/jpeg/)
+  await expect(page.locator('.composer .attachment-tile.is-file')).toContainText('notes.txt')
+  await expect(page.locator('.composer')).not.toContainText('随本轮发送')
+  await expect(page.getByRole('button', { name: '移除', exact: true })).toHaveCount(0)
+
+  // Open image modal, switch to next image, and close via close button.
+  await page.getByRole('button', { name: '查看图片：fig1.png' }).click()
+  await expect(page.locator('.attachment-modal[open] .attachment-modal-img')).toBeVisible()
+  await expect(page.locator('.attachment-modal')).toContainText('1 / 2')
+  await page.getByRole('button', { name: '下一张' }).click()
+  await expect(page.locator('.attachment-modal')).toContainText('2 / 2')
+  await page.getByRole('button', { name: '关闭预览' }).click()
+  await expect(page.locator('.attachment-modal[open]')).toHaveCount(0)
+
+  // Open text file modal and verify extracted content, then close by clicking outside backdrop.
+  await page.getByRole('button', { name: '查看文件：notes.txt' }).click()
+  await expect(page.locator('.attachment-modal[open] .attachment-modal-text')).toContainText('已知三角形 ABC，AB=5')
+  await page.mouse.click(5, 5)
+  await expect(page.locator('.attachment-modal[open]')).toHaveCount(0)
+
+  // Remove attachments using top-right × buttons.
+  await page.getByRole('button', { name: '删除 fig1.png' }).click()
+  await expect(page.locator('.composer .attachment-tile.is-image')).toHaveCount(1)
+  await page.getByRole('button', { name: '删除 fig2.png' }).click()
+  await page.getByRole('button', { name: '删除 notes.txt' }).click()
+  await expect(page.locator('.composer .attachment-tile')).toHaveCount(0)
 })
 
 test('the gallery filters topics and retains a pinned session', async ({ page }) => {

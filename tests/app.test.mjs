@@ -8,13 +8,37 @@ const emptyXml = '<geogebra><construction/></geogebra>'
 const mocks = {
   './AccountBar': 'export const AccountBar = props => props.children',
   './QuestionTools': `
-    export const compressQuestion = async () => 'data:image/jpeg;base64,/9j/2Q=='
     export const QuestionTools = props => {
+      const wrap = document.createElement('div')
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.textContent = '模拟传图'
-      btn.onclick = () => props.attach(new File(['x'], 'q.jpg', { type: 'image/jpeg' }))
-      return btn
+      btn.onclick = () => props.attach([
+        new File(['x'], 'q1.jpg', { type: 'image/jpeg' }),
+        new File(['y'], 'q2.jpg', { type: 'image/jpeg' }),
+        new File(['已知 x^2-1=0'], 'note.txt', { type: 'text/plain' }),
+      ])
+      wrap.append(btn)
+      return wrap
+    }
+  `,
+  './attachments': `
+    export const MAX_ATTACHMENTS = 6
+    export const MAX_IMAGES = 6
+    export const formatFileSize = bytes => bytes + ' B'
+    export const countAttachmentImages = items => items.filter(item => item.kind === 'image').length
+    let seq = 0
+    export const prepareAttachment = async file => {
+      if (file.type.startsWith('image/')) {
+        return { id: 'att-' + (++seq), kind: 'image', name: file.name, size: file.size || 10, dataUrl: 'data:image/jpeg;base64,/9j/' + seq + 'Q==' }
+      }
+      return { id: 'att-' + (++seq), kind: 'text', name: file.name, size: file.size || 12, badge: 'TXT', text: await file.text() }
+    }
+    export const buildAttachmentPayload = (items, input) => {
+      const displayText = input.trim() || '请识别附件中的数学题。'
+      const images = items.filter(item => item.kind === 'image').map(item => item.dataUrl)
+      const docs = items.filter(item => item.kind !== 'image').map(item => '[附件文件：' + item.name + ']\\n' + item.text)
+      return { displayText, promptText: docs.length ? displayText + '\\n\\n' + docs.join('\\n\\n') : displayText, images }
     }
   `,
   './markdown': 'export const renderMarkdown = text => text',
@@ -484,30 +508,46 @@ test('thinking progress streams live, collapses on answer, and persists reasonin
   assert.equal(saved.durationMs, 4200)
 })
 
-test('uploaded image is carried into follow-up turns in memory without persisting base64 and can be cleared', async () => {
+test('multiple attachments send only with the current turn, render in the user bubble in memory, support removal and preview, and never persist base64', async () => {
   const state = await mount()
   const toggle = button('深度思考')
   toggle.click()
   assert.equal(toggle.getAttribute('aria-pressed'), 'false')
   button('模拟传图').click()
-  await waitFor(() => document.querySelector('.attachment img'), 'image preview')
+  await waitFor(() => document.querySelectorAll('.composer .attachment-tile').length === 3, 'three attachment cards')
+  assert.equal(document.querySelector('.composer').textContent.includes('随本轮发送'), false)
+  assert.equal(document.querySelector('.composer').textContent.includes('移除'), false)
+
+  // Remove the second image via its top-right × button.
+  document.querySelector('button[aria-label="删除 q2.jpg"]').click()
+  await waitFor(() => document.querySelectorAll('.composer .attachment-tile').length === 2, 'remaining two cards')
+
+  // Open and close the preview modal on an image tile.
+  document.querySelector('.composer button[aria-label="查看图片：q1.jpg"]').click()
+  await waitFor(() => document.querySelector('.attachment-modal[open] .attachment-modal-img'), 'open image modal')
+  document.querySelector('.attachment-modal-close').click()
+  await waitFor(() => !document.querySelector('.attachment-modal[open]'), 'closed image modal')
+
   const first = await submit('请看这道题', state)
   assert.equal(first.thinking, false)
-  assert.equal(first.messages[0].image, 'data:image/jpeg;base64,/9j/2Q==')
+  assert.equal(first.messages[0].images.length, 1)
+  assert.match(first.messages[0].content, /请看这道题/)
+  assert.match(first.messages[0].content, /已知 x\^2-1=0/)
+  // Composer attachments are cleared immediately, while the sent user bubble displays them in memory.
+  assert.equal(document.querySelectorAll('.composer .attachment-tile').length, 0)
+  assert.equal(document.querySelectorAll('.message-list .user .attachment-tile').length, 2)
   first.resolve('已知三角形 ABC…')
   await waitFor(() => !document.querySelector('textarea').disabled)
   assert.equal(localStorage.getItem('aiggb.sessions').includes('base64'), false, 'base64 image must not bloat storage')
-  await waitFor(() => document.querySelector('.attachment.session-image'), 'carried session image indicator')
-  const second = await submit('第二步为什么这样做？', state)
-  assert.equal(second.messages[0].image, 'data:image/jpeg;base64,/9j/2Q==')
-  assert.equal(second.messages[2].image, undefined)
-  second.resolve('因为相似三角形。')
-  await waitFor(() => !document.querySelector('textarea').disabled)
-  button('清除题图').click()
+  assert.equal(localStorage.getItem('aiggb.sessions').includes('已知 x^2-1=0'), false, 'raw file content must not bloat storage')
   assert.equal(document.querySelector('.attachment.session-image'), null)
-  const third = await submit('再来一题', state)
-  assert.equal(third.messages[0].image, undefined)
-  third.resolve('好的。')
+
+  // Follow-up turn does not re-send previous turn images.
+  const second = await submit('第二步为什么这样做？', state)
+  assert.equal(second.messages[0].images, undefined)
+  assert.equal(second.messages[0].image, undefined)
+  assert.equal(second.messages[2].images, undefined)
+  second.resolve('因为相似三角形。')
   await waitFor(() => !document.querySelector('textarea').disabled)
 })
 
