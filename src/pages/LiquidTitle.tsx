@@ -25,9 +25,8 @@ export function LiquidTitle() {
       if (wave && !event.detail) return
       if (!wave && event instanceof PointerEvent && event.pointerType === 'touch') return
       const { clientX: x, clientY: y } = event
-      const radius = Math.min(180, hero.clientWidth * .25)
+      const radius = Math.min(190, hero.clientWidth * .28)
       const bounds = effects.getBoundingClientRect()
-      // Read resting positions together, before changing any glyph weights.
       const boxes = letters.map(letter => letter.parentElement!.getBoundingClientRect())
       letters.forEach((letter, index) => {
         const box = boxes[index]
@@ -39,7 +38,7 @@ export function LiquidTitle() {
           letter.style.setProperty('--pressure', String(Math.max(0, 1 - distance / radius) ** 2))
         }
       })
-      if (!wave && event.timeStamp - lastDot < 20) return
+      if (!wave && event.timeStamp - lastDot < 24) return
       lastDot = event.timeStamp
       const mark = document.createElement('i')
       mark.className = wave ? 'ripple' : 'trail'
@@ -61,12 +60,14 @@ export function LiquidTitle() {
     })
   })
 
-  return <>
-    <div ref={effects} class="liquid-effects" aria-hidden="true" />
-    <h1 id="home-title" ref={title} aria-label="AI GeoGebra">
-      {Array.from('AI GeoGebra', (char, i) => (
-        <span aria-hidden="true" data-char={char} style={{ '--i': i }}><span>{char}</span></span>
-      ))}
-    </h1>
-  </>
+  return (
+    <>
+      <div ref={effects} class="liquid-effects" aria-hidden="true" />
+      <h1 id="home-title" ref={title} aria-label="AI GeoGebra">
+        {Array.from('AI GeoGebra', (char, i) => (
+          <span aria-hidden="true" data-char={char} style={{ '--i': i }}><span>{char}</span></span>
+        ))}
+      </h1>
+    </>
+  )
 }

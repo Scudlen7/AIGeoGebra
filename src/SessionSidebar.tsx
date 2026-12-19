@@ -7,18 +7,19 @@ import { isCalculatorMode, modeDefinition, modeList } from './modes'
 import { authUser, loggedIn, pb } from './pb'
 import type { CalculatorMode } from './types'
 
-type SessionEntry = { thumbnail?: string; updated?: string; id: string; name: string; mode: CalculatorMode }
+type SessionEntry = { thumbnail?: string; updated?: string; id: string; name: string; mode: CalculatorMode; pinned?: boolean }
 
 export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string | null; enabled: boolean; onNavigate?: () => void }) {
   const navigate = useNavigate()
   const [mode, setMode] = createSignal<CalculatorMode | ''>('')
+  const [filterText, setFilterText] = createSignal('')
   const [creating, setCreating] = createSignal(false)
   const [createError, setCreateError] = createSignal('')
   const [history, { refetch }] = createResource(
     () => props.enabled && loggedIn() && `${authUser()?.id}:${props.sessionId || ''}:${sessionVersion()}`,
     async () => {
       try {
-        const entries = await pb.collection('sessions').getFullList<SessionEntry>({ fields: 'id,name,mode,updated,thumbnail', sort: '-updated' })
+        const entries = await pb.collection('sessions').getFullList<SessionEntry>({ fields: 'id,name,mode,updated,thumbnail,pinned', sort: '-updated' })
         return { entries, error: '' }
       } catch (reason) {
         return { entries: [], error: readableError(reason, '历史会话读取失败') }
@@ -27,7 +28,12 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
   )
   const entries = () => history()?.entries.filter(item => !pendingDelete(item.id)) ?? []
   const latest = () => entries()[0]
-  const sessions = () => entries().filter(item => !mode() || item.mode === mode())
+  const sessions = () => {
+    const q = filterText().trim().toLowerCase()
+    return entries()
+      .filter(item => (!mode() || item.mode === mode()) && (!q || (item.name || '未命名会话').toLowerCase().includes(q)))
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  }
   let disposed = false
   onCleanup(() => { disposed = true })
 
@@ -51,7 +57,7 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
   return (
     <section class="sidebar-sessions" aria-label="侧栏会话">
       <button class="btn sidebar-create" type="button" disabled={creating()} onClick={() => void createSession()}>
-        <span aria-hidden="true">+</span>{creating() ? '正在新建…' : `新建 ${modeDefinition(mode() || props.mode).label} 会话`}
+        <Icon name="plus" />{creating() ? '正在新建…' : `新建 ${modeDefinition(mode() || props.mode).label} 会话`}
       </button>
       <Show when={createError()}><p class="empty sidebar-error" role="alert">{createError()}</p></Show>
       <Show when={!history.loading && !history()?.error && latest() && latest()!.id !== props.sessionId ? latest() : undefined}>{item =>
@@ -71,16 +77,47 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
           <For each={modeList}>{(item) => <option value={item.id}>{item.label}</option>}</For>
         </select>
       </div>
-      <Show when={!history.loading} fallback={<p class="empty" role="status">正在读取会话…</p>}>
-        <Show when={!history()?.error} fallback={<div class="sidebar-history-error"><p class="empty sidebar-error" role="alert">{history()?.error}</p><button class="btn ghost" type="button" onClick={() => void refetch()}>重试</button></div>}>
-          <Show when={sessions().length > 0} fallback={<p class="empty">这个模块还没有历史会话。</p>}>
+      <Show when={!history.loading && entries().length >= 5}>
+        <div class="sidebar-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="筛选侧栏会话"
+            placeholder="快速筛选…"
+            value={filterText()}
+            onInput={(event) => setFilterText(event.currentTarget.value)}
+          />
+        </div>
+      </Show>
+      <Show when={!history.loading} fallback={
+        <div class="sidebar-skeleton" role="status" aria-label="正在读取会话">
+          <div class="skel-row" /><div class="skel-row short" /><div class="skel-row" />
+        </div>
+      }>
+        <Show when={!history()?.error} fallback={
+          <div class="sidebar-history-error">
+            <p class="empty sidebar-error" role="alert">{history()?.error}</p>
+            <button class="btn ghost" type="button" onClick={() => void refetch()}>重试</button>
+          </div>
+        }>
+          <Show when={sessions().length > 0} fallback={<p class="empty sidebar-empty">{filterText().trim() ? '未找到匹配会话' : '这个模块还没有历史会话。'}</p>}>
             <ul class="sidebar-history">
               <For each={sessions()}>{(item) => (
                 <li>
                   <a href={workspacePath(item.id)} aria-current={item.id === props.sessionId ? 'page' : undefined}
                     aria-label={item.name || '未命名会话'} title={item.name || '未命名会话'} onClick={() => props.onNavigate?.()}>
-                    <Show when={item.thumbnail} fallback={<Icon name={modeDefinition(item.mode).icon} />}><img src={item.thumbnail} alt="" /></Show>
-                    <span>{item.name || '未命名会话'}<small>{modeDefinition(item.mode).label} · {sessionTime(item.updated)}</small></span>
+                    <span class="sidebar-thumb" data-mode={item.mode}>
+                      <Show when={item.thumbnail} fallback={<Icon name={modeDefinition(item.mode).icon} />}>
+                        <img src={item.thumbnail} alt="" />
+                      </Show>
+                    </span>
+                    <span class="sidebar-item-copy">
+                      <span class="sidebar-item-title">
+                        <Show when={item.pinned}><Icon name="star-fill" /></Show>
+                        <span class="sidebar-item-text">{item.name || '未命名会话'}</span>
+                      </span>
+                      <small>{modeDefinition(item.mode).label}{sessionTime(item.updated) ? ` · ${sessionTime(item.updated)}` : ''}</small>
+                    </span>
                   </a>
                 </li>
               )}</For>

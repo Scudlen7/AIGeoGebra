@@ -537,7 +537,7 @@ test('account menu dismisses with Escape and outside clicks', async ({ page }) =
   const user = page.getByRole('button', { name: owner.name })
   await user.press('Enter')
   await page.keyboard.press('Tab')
-  await expect(page.locator('.user-menu a')).toBeFocused()
+  await expect(page.locator('.user-menu a').first()).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(user).toHaveAttribute('aria-expanded', 'false')
   await expect(user).toBeFocused()

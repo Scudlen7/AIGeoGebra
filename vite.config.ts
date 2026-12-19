@@ -65,7 +65,7 @@ function serverApi(env: Record<string, string>): Plugin {
           const raw = method === 'GET' || method === 'HEAD' ? undefined : await readBody(req)
           const controller = new AbortController()
           req.on('aborted', () => controller.abort())
-          res.on('close', () => controller.abort())
+          res.on('close', () => { if (!res.writableEnded) controller.abort() })
           const request = new Request(`http://127.0.0.1${req.url}`, {
             method,
             headers,

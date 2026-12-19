@@ -9,7 +9,7 @@ const groups = [
   ] },
   { label: '账户', categories: [
     { href: '/settings/security', label: '账户安全', description: '管理昵称、邮箱和密码', icon: 'gear-six' },
-    { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号', icon: 'list' },
+    { href: '/settings/data', label: '数据管理', description: '导出会话、清理缓存或删除账号', icon: 'database' },
   ] },
 ]
 

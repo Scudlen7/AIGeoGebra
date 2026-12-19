@@ -84,13 +84,15 @@ export function Share(props: { id: string; close: () => void }) {
     <dialog
       ref={dialog}
       class="dashboard-dialog share-dialog"
-      aria-label="公开只读分享"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="share-dialog-title"
       onClose={props.close}
       onClick={event => { if (event.target === dialog) dialog.close() }}
     >
       <header class="share-head">
         <div class="share-head-title">
-          <h2>公开只读分享</h2>
+          <h2 id="share-dialog-title">公开只读分享</h2>
           <span class="share-badge" classList={{ active: Boolean(token()) }}>
             {busy() && !loaded() ? '读取中…' : token() ? '公开只读中' : '未公开'}
           </span>

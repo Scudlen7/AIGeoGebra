@@ -79,7 +79,7 @@ function LegalPage(props: { title: string; sections: LegalSection[]; children: J
               <section class="legal-section" aria-labelledby={section.id}>
                 <h2 id={section.id} tabIndex={-1}>{section.title}</h2>
                 <div class="legal-summary">
-                  <span class="legal-summary-icon"><Icon name="list" /></span>
+                  <span class="legal-summary-icon"><Icon name="info" /></span>
                   <div><strong>简要说明</strong><p>{section.summary}</p></div>
                 </div>
                 {section.body()}

@@ -91,7 +91,7 @@ export function Forgot() {
         <form noValidate class="stack-form" onSubmit={(event) => void reset(event)}>
           <p class="lede">验证码已发往 {email()}。如果这个邮箱没有注册，你不会收到邮件。</p>
           <AuthField field="code" label="验证码" value={code()} change={setCode} submitted={submitted()} />
-          <AuthField field="password" label="新密码" value={password()} change={setPassword} submitted={submitted()} />
+          <AuthField field="password" label="新密码" value={password()} change={setPassword} showStrength submitted={submitted()} />
           <AuthField field="confirm" label="确认新密码" value={passwordConfirm()} change={setPasswordConfirm} submitted={submitted()} password={password()} />
           <button class="btn" type="submit" disabled={busy()}>{busy() ? '提交中…' : '重置密码'}</button>
           <button class="btn ghost" type="button" disabled={wait() > 0} onClick={(event) => void send(event)}>
