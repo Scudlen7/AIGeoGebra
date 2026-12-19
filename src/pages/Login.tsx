@@ -38,7 +38,7 @@ export function Login() {
         <AuthField field="email" label="邮箱" value={email()} change={setEmail} submitted={submitted()} />
         <AuthField field="password" label="密码" value={password()} change={setPassword} submitted={submitted()} login />
         <small>登录最长保持 8 小时，闲置 30 分钟后需重新登录。</small>
-        <p class="form-links"><A href={authLink('/forgot')}>忘记密码</A></p>
+        <p class="form-links"><A href="/try">先不登录，游客试用</A><A href={authLink('/forgot')}>忘记密码</A></p>
         <button class="btn" type="submit" disabled={busy()}>{busy() ? '登录中…' : '登录'}</button>
         {error() ? <p class="banner" role="alert">{error()}</p> : null}
       </form>

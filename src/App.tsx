@@ -3,7 +3,9 @@ import { createShortcut } from '@solid-primitives/keyboard'
 import { createResizeObserver } from '@solid-primitives/resize-observer'
 import { throttle } from '@solid-primitives/scheduled'
 import { makePersisted } from '@solid-primitives/storage'
+import { writeClipboard } from '@solid-primitives/clipboard'
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Signal } from 'solid-js'
+import { registerPaletteActions, type PaletteAction } from './CommandPalette'
 import { QuestionTools } from './QuestionTools'
 import { AttachmentList, AttachmentPreviewModal, type AttachmentPreviewState } from './AttachmentStrip'
 import {
@@ -170,6 +172,10 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   const steps = ['在下方输入中文数学题。', '在画板上拖动对象，或选择工具手动描点。', '用适配调整视野，导出讲义或分享只读链接。']
   const [keyboard, setKeyboard] = createSignal(false)
   const [softCanvas, setSoftCanvas] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.soft-canvas' })
+  const [invertCanvas, setInvertCanvas] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.invert-canvas' })
+  const [followUpHint, setFollowUpHint] = createSignal(false)
+  const [showJumpBottom, setShowJumpBottom] = createSignal(false)
+  const [copiedReply, setCopiedReply] = createSignal<number | null>(null)
   const [frame, setFrame] = createSignal<HTMLDivElement>()
   const [showAxes, setShowAxes] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.axes' })
   const [angleUnit, setAngleUnit] = makePersisted<AngleUnit, Signal<AngleUnit>>(createSignal<AngleUnit>('degree'), {
@@ -233,7 +239,94 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
   }
 
   let highlightTimer: number
-  onCleanup(() => window.clearTimeout(highlightTimer))
+  let replyCopyTimer: number | undefined
+  onCleanup(() => { window.clearTimeout(highlightTimer); window.clearTimeout(replyCopyTimer) })
+
+  async function copyReply(text: string, index: number) {
+    await writeClipboard(text)
+    setCopiedReply(index)
+    window.clearTimeout(replyCopyTimer)
+    replyCopyTimer = window.setTimeout(() => setCopiedReply(null), 1600)
+    toast('已复制解答内容', 'success')
+  }
+
+  function onMarkdownClick(event: MouseEvent) {
+    const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-copy-code]') : null
+    if (!target) return
+    const code = target.closest('.code-block')?.querySelector('pre code')?.textContent ?? ''
+    if (!code) return
+    void writeClipboard(code).then(() => {
+      target.textContent = '已复制'
+      window.setTimeout(() => { if (target.isConnected) target.textContent = '复制' }, 1400)
+    })
+  }
+
+  function beginFollowUp() {
+    setMobileView('chat')
+    setFollowUpHint(true)
+    queueMicrotask(() => {
+      inputEl?.focus()
+      inputEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+
+  function jumpToBottom() {
+    if (!transcript) return
+    followMessages = true
+    setShowJumpBottom(false)
+    transcript.scrollTo({ top: transcript.scrollHeight, behavior: 'smooth' })
+  }
+
+  registerPaletteActions(() => {
+    const actions: PaletteAction[] = []
+    if (boardReady() && !running()) {
+      if (activeMode() === 'geometry') {
+        actions.push({
+          id: 'ws-axes',
+          group: '画板操作',
+          label: showAxes() ? '隐藏坐标系' : '显示坐标系',
+          icon: 'axes',
+          run: () => {
+            const next = !showAxes()
+            setShowAxes(next)
+            setCoordinateSystem(next)
+          },
+        })
+      }
+      if (hasGraphics()) {
+        actions.push({
+          id: 'ws-fit',
+          group: '画板操作',
+          label: '图形居中适配',
+          icon: 'fit',
+          run: () => fitBoard(),
+        })
+      }
+      actions.push(
+        { id: 'ws-export-png', group: '导出与分享', label: '导出图片 (PNG)', icon: 'download', run: () => void saveFile('PNG') },
+        { id: 'ws-export-svg', group: '导出与分享', label: '导出矢量图 (SVG)', icon: 'download', run: () => void saveFile('SVG') },
+        { id: 'ws-export-pdf', group: '导出与分享', label: '导出讲义 (PDF)', icon: 'file-text', run: () => void saveFile('PDF') },
+        { id: 'ws-export-json', group: '导出与分享', label: '导出会话数据 (JSON)', icon: 'download', run: () => void saveFile('JSON') },
+        { id: 'ws-clear', group: '画板操作', label: '清空画板对象', icon: 'trash', run: () => requestClear('board') },
+      )
+    }
+    actions.push(
+      { id: 'ws-focus', group: '视图与演示', label: focused() ? '退出专注画板' : '进入专注画板', icon: focused() ? 'collapse' : 'expand', shortcut: 'Esc', run: toggleFocus },
+      { id: 'ws-present', group: '视图与演示', label: presentation() ? '退出投屏大字号' : '开启投屏大字号', icon: 'sparkles', run: () => setPresentation(!presentation()) },
+      { id: 'ws-thinking', group: '偏好设置', label: thinkingEnabled() ? '关闭深度思考' : '开启深度思考', icon: 'bolt', run: () => setThinkingEnabled(!thinkingEnabled()) },
+      {
+        id: 'ws-share',
+        group: '导出与分享',
+        label: '公开只读分享',
+        icon: 'share',
+        run: () => {
+          if (activeSession().id) setSharing(true)
+          else toast('请先登录并发送第一条消息，保存会话后即可分享')
+        },
+      },
+    )
+    return actions
+  })
   const requestModel = () => preferredModel(models(), authUser()?.model)
   const canUseModel = () => Boolean(requestModel()) && !savingModel()
 
@@ -829,6 +922,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     }, 200)
     setError('')
     setSyncNote({ ok: false, text: '' })
+    setFollowUpHint(false)
     setRunning(true)
 
     try {
@@ -1044,14 +1138,20 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
     } catch (error) { toast(readableError(error, '导出失败，请重试')) }
   }
 
-  const exportButtons = () => <For each={['PNG', 'SVG', 'PDF', 'JSON']}>{(format, index) =>
-    <button type="button" disabled={!boardReady() || running()} onClick={() => void saveFile(format)}>
-      导出{['图片', '矢量图', '讲义', '会话数据'][index()]} ({format})
-    </button>}</For>
+  const exportButtons = () => <>
+    <For each={['PNG', 'SVG', 'PDF', 'JSON']}>{(format, index) =>
+      <button type="button" disabled={!boardReady() || running()} onClick={() => void saveFile(format)}>
+        <Icon name={format === 'PDF' ? 'file-text' : 'download'} />
+        导出{['图片', '矢量图', '讲义', '会话数据'][index()]} ({format})
+      </button>}</For>
+    <Show when={!boardReady() || running()}>
+      <p class="menu-hint">{running() ? '正在生成中，完成后可导出' : '画板就绪后可导出图像与数据'}</p>
+    </Show>
+  </>
   const shareButton = () => <button type="button" class="btn ghost" onClick={() => {
     if (activeSession().id) setSharing(true)
     else toast('请先登录并发送第一条消息，保存会话后即可分享')
-  }}>分享</button>
+  }}><Icon name="share" /><span>分享</span></button>
 
   const emptyConversation = () => workspaceReady() && messagesFor(activeMode()).length === 0 && !running() && !draft()
   const showExamples = () => emptyConversation() && !activeSession().id && !activeSession().input.trim()
@@ -1072,12 +1172,15 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               }>
                 <div class="session-title">
                   <h1 class="session-name" title={shownName()} onDblClick={() => setEditingName(true)}><span class="visually-hidden">当前会话 </span>{shownName()}</h1>
-                  <button type="button" aria-label="重命名会话" disabled={syncing() || running()} onClick={() => setEditingName(true)}>✎</button>
+                  <button type="button" class="rename-trigger" aria-label="重命名会话" title="重命名会话" disabled={syncing() || running()} onClick={() => setEditingName(true)}><Icon name="pencil" /></button>
                 </div>
               </Show>
             </Show>
             <Show when={syncNote().text}>
-              <p class="sync-note" title={syncNote().text} classList={{ ok: syncNote().ok, bad: !syncNote().ok }}>{syncNote().text}</p>
+              <p class="sync-note" title={syncNote().text} classList={{ ok: syncNote().ok, bad: !syncNote().ok }}>
+                <span class="sync-dot" aria-hidden="true" />
+                {syncNote().text}
+              </p>
             </Show>
             <Show when={loggedIn() && pendingModes()[activeMode()] && retryModes()[activeMode()]}>
               <button class="btn ghost" type="button" disabled={running() || syncing()} onClick={() => { captureWorkspace(); void syncCloud() }}>
@@ -1124,9 +1227,13 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         <section id="workspace-conversation" class="conversation" aria-labelledby="conversation-title">
           <h2 id="conversation-title" class="conversation-heading"><Icon name="chat-circle-text" />与数学助手对话</h2>
           <div class="conversation-content" classList={{ 'is-empty': emptyConversation() }}>
-            <div class="transcript" ref={transcript} onScroll={() => {
+            <div class="transcript-wrap">
+              <div class="transcript" ref={transcript} onClick={onMarkdownClick} onScroll={() => {
               // A queued scroll event can run just after the next chunk changed the layout.
-              if (transcript.clientHeight) followMessages = lastBottom - transcript.scrollTop <= 64
+              if (!transcript.clientHeight) return
+              const gap = lastBottom - transcript.scrollTop
+              followMessages = gap <= 64
+              setShowJumpBottom(gap > 140)
             }}>
               <Show when={emptyConversation()}>
                 <div class="welcome">
@@ -1161,19 +1268,23 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                       </>
                     }>
                       <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
-                      <Show when={drawingAt(index())}>{commands =>
-                        <div class="result-actions">
-                          <small>{activeMode() === 'probability' ? '分布与概率已更新' : ['scientific', 'cas'].includes(activeMode()) ? '计算已完成' : '图形已绘制'}</small>
+                      <div class="result-actions">
+                        <Show when={drawingAt(index())}>{commands => <>
+                          <small class="result-status">{activeMode() === 'probability' ? '分布与概率已更新' : ['scientific', 'cas'].includes(activeMode()) ? '计算已完成' : '图形已绘制'}</small>
                           <button type="button" class="btn" disabled={!boardReady()} onClick={() => {
                             setMobileView('board')
                             refreshView()
                             highlightObjects(commands().flatMap(item => item.labels ?? []))
                             window.clearTimeout(highlightTimer)
                             highlightTimer = window.setTimeout(() => highlightObjects([]), 1500)
-                          }}><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板 →</span></button>
-                          <button class="btn ghost" type="button" onClick={() => inputEl?.focus()}>继续修改</button>
-                        </div>}
-                      </Show>
+                          }}><Icon name="crosshair" /><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板</span></button>
+                          <button class="btn ghost" type="button" onClick={beginFollowUp}><Icon name="pencil" />继续修改</button>
+                        </>}</Show>
+                        <button type="button" class="btn ghost result-copy" aria-label="复制解答" title="复制 Markdown / LaTeX" onClick={() => void copyReply(assistantText(message.content), index())}>
+                          <Icon name={copiedReply() === index() ? 'check' : 'copy'} />
+                          <span>{copiedReply() === index() ? '已复制' : '复制解答'}</span>
+                        </button>
+                      </div>
                     </Show>
                   </article>
                 )}</For>
@@ -1183,9 +1294,6 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                       open={liveThinkingOpen()} onToggle={open => { if (open !== liveThinkingOpen()) { userToggledThinking = true; setLiveThinkingOpen(open) } }} />
                   </article>
                 </Show>
-                <Show when={error()}>
-                  <p class="banner" role="alert">{error()}</p>
-                </Show>
                 <Show when={!loadingModels() && !savingModel() && !requestModel()}>
                   <p class="model-hint">
                     {loggedIn()
@@ -1194,6 +1302,12 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
                   </p>
                 </Show>
               </div>
+              </div>
+              <Show when={showJumpBottom()}>
+                <button type="button" class="jump-bottom-btn" onClick={jumpToBottom}>
+                  <Icon name="arrow-down" />回到最新消息
+                </button>
+              </Show>
             </div>
 
             <form
@@ -1232,16 +1346,32 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               <Show when={workspaceReady() && activeMode() === 'scientific'}>
                 <p class="meta">当前单位为{unit() === 'radian' ? '弧度' : '角度'}</p>
               </Show>
+              <Show when={error()}>
+                <div class="composer-error" role="alert">
+                  <Icon name="alert" />
+                  <span>{error()}</span>
+                  <button type="button" aria-label="关闭提示" onClick={() => setError('')}><Icon name="x" /></button>
+                </div>
+              </Show>
+              <Show when={followUpHint()}>
+                <div class="followup-chip">
+                  <Icon name="sparkles" />
+                  <span>继续针对当前图形提问或微调</span>
+                  <button type="button" aria-label="收起提示" onClick={() => setFollowUpHint(false)}><Icon name="x" /></button>
+                </div>
+              </Show>
               <Show when={current().ready && !boardReady()}>
-                <p id="composer-board-status" class="meta" role={boardError() ? 'alert' : 'status'}>
-                  {boardError() || '正在准备画板，就绪后即可发送。'}
-                </p>
-                <Show when={boardError()}>
-                  <button class="btn ghost" type="button" onClick={retryBoard}>重新加载画板</button>
-                </Show>
+                <div class="composer-board-status">
+                  <p id="composer-board-status" class="meta" role={boardError() ? 'alert' : 'status'}>
+                    {boardError() ? '画板加载失败，请重试加载。' : '正在准备画板，就绪后即可发送。'}
+                  </p>
+                  <Show when={boardError()}>
+                    <button class="btn ghost small-only" type="button" onClick={retryBoard}>重新加载画板</button>
+                  </Show>
+                </div>
               </Show>
               <fieldset disabled={running() || !workspaceReady()} class="question-input">
-                <QuestionTools prompt={activeSession().input} fill={fillExample} attach={attach} error={setError} />
+                <QuestionTools mode={activeMode()} prompt={activeSession().input} fill={fillExample} attach={attach} error={setError} />
               </fieldset>
               <Show when={draggingFiles()}>
                 <p class="composer-drop-hint" role="status">松开即可添加到本轮附件（支持图片、PDF 及文本文件）</p>
@@ -1336,7 +1466,7 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
           onKeyDown={resizeWithKeyboard}
         />
 
-        <section class="stage" classList={{ 'soft-canvas': softCanvas() }} aria-labelledby="board-title">
+        <section class="stage" classList={{ 'soft-canvas': softCanvas(), 'invert-canvas': invertCanvas() }} aria-labelledby="board-title">
           <div class="stage-tools">
             <h2 id="board-title" class="stage-label"><Icon name={current().icon} />GeoGebra 画板</h2>
             <Show when={activeMode() === 'geometry'}>
@@ -1392,7 +1522,8 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
               }}>输入时显示软键盘</button>
               <button type="button" aria-pressed={presentation()} onClick={() => setPresentation(!presentation())}>投屏大字号模式</button>
 
-              <button type="button" class="night-option" aria-pressed={softCanvas()} onClick={() => setSoftCanvas(!softCanvas())}>夜间柔和画布</button>
+              <button type="button" class="night-option" aria-pressed={softCanvas()} onClick={() => { setSoftCanvas(!softCanvas()); if (!softCanvas()) return; setInvertCanvas(false) }}>夜间柔和画布</button>
+              <button type="button" class="night-option" aria-pressed={invertCanvas()} onClick={() => { setInvertCanvas(!invertCanvas()); if (!invertCanvas()) return; setSoftCanvas(false) }}>黑板反色护眼</button>
               <button type="button" disabled={running() || !boardReady()} onClick={() => requestClear('board')}>清空画板<small>仅清除图形对象，保留对话与步骤记录</small></button>
               <button type="button" class="board-clear" disabled={running() || !boardReady()} onClick={() => requestClear('session')}>重置会话<small>清空对话、草稿与画板图形，需二次确认</small></button>
             </MenuButton>
@@ -1424,10 +1555,18 @@ export function App(props: { sessionId?: string; draftId?: string; initialMode?:
         </section>
       </main>
       <Show when={guide() >= 0}>
-        <aside class="tour" aria-label="新手引导">
-          <p>{guide() + 1} / 3 · {steps[guide()]}</p>
-          <button class="btn ghost" onClick={finishGuide}>跳过</button>
-          <button class="btn" onClick={() => guide() === 2 ? finishGuide() : setGuide(guide() + 1)}>{guide() === 2 ? '完成' : '下一步'}</button>
+        <aside class="tour" data-step={guide()} aria-label="新手引导">
+          <div class="tour-head">
+            <span class="tour-dots" aria-hidden="true">
+              <For each={steps}>{(_, i) => <i classList={{ active: i() === guide() }} />}</For>
+            </span>
+            <small>{guide() + 1} / 3</small>
+          </div>
+          <p>{steps[guide()]}</p>
+          <div class="tour-actions">
+            <button class="btn ghost" type="button" onClick={finishGuide}>跳过</button>
+            <button class="btn" type="button" onClick={() => guide() === 2 ? finishGuide() : setGuide(guide() + 1)}>{guide() === 2 ? '完成' : '下一步'}</button>
+          </div>
         </aside>
       </Show>
       <Show when={sharing() && activeSession().id}>{id => <Share id={id()} close={() => setSharing(false)} />}</Show>

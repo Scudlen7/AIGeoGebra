@@ -85,7 +85,7 @@ export function Register() {
             {wait() > 0 ? `${wait()} 秒后重发` : '发送验证码'}
           </button>
         </AuthField>
-        <AuthField field="password" label="密码" value={password()} change={setPassword} submitted={submitted()} />
+        <AuthField field="password" label="密码" value={password()} change={setPassword} showStrength submitted={submitted()} />
         <AuthField field="confirm" label="确认密码" value={passwordConfirm()} change={setPasswordConfirm} submitted={submitted()} password={password()} />
         <label class="check">
           <input type="checkbox" checked={agree()} onChange={(event) => setAgree(event.currentTarget.checked)} />

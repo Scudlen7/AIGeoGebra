@@ -7,6 +7,7 @@ import { loadTs } from './load-ts.mjs'
 const emptyXml = '<geogebra><construction/></geogebra>'
 const mocks = {
   './AccountBar': 'export const AccountBar = props => props.children',
+  './CommandPalette': 'export const registerPaletteActions = () => {}',
   './QuestionTools': `
     export const QuestionTools = props => {
       const wrap = document.createElement('div')

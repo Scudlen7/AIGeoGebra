@@ -1,10 +1,12 @@
 import { A, useParams } from '@solidjs/router'
-import { createResource, For, onCleanup, onMount, Show } from 'solid-js'
-import { fromSessionRecord, type CloudSession } from '../api'
+import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { fromSessionRecord, sessionTime, type CloudSession } from '../api'
 import { mountBoard, resizeBoard, restoreBoard, restoreCommands, unmountBoard } from '../board'
+import { Icon } from '../Icon'
 import { renderMarkdown } from '../markdown'
 import { modeDefinition } from '../modes'
 import { pb } from '../pb'
+import { toast } from '../Toast'
 
 function Drawing(props: { data: CloudSession }) {
   let host!: HTMLDivElement
@@ -33,31 +35,90 @@ function Drawing(props: { data: CloudSession }) {
     observer.observe(host)
     onCleanup(() => { observer.disconnect(); unmountBoard() })
   })
-  return <section class="shared-frame" aria-label="只读画板">
-    <div class="board-host" ref={host} />
-    <Show when={ready.loading || ready.error}><p>{ready.error ? '画板加载失败，请刷新重试' : '正在加载画板…'}</p></Show>
-  </section>
+  return (
+    <section class="shared-frame" aria-label="只读画板">
+      <div class="board-host" ref={host} />
+      <Show when={ready.loading || ready.error}>
+        <div class="shared-loading">
+          <Show when={!ready.error}><div class="skeleton" /><div class="skeleton short" /></Show>
+          <p>{ready.error ? '画板加载失败，请刷新重试' : '正在加载交互式画板…'}</p>
+        </div>
+      </Show>
+    </section>
+  )
 }
 
 export function Shared() {
   const params = useParams()
+  const [copied, setCopied] = createSignal(false)
   const [data] = createResource(() => params.token, async token => {
     const record = await pb.send('/api/share/' + encodeURIComponent(token), { method: 'GET', cache: 'no-store' })
-    return fromSessionRecord(record)
+    return { session: fromSessionRecord(record), updated: String(record.updated || '') }
   })
-  return <main class="page shared-page" id="main-content">
-    <A href="/">AI GeoGebra</A> · 公开只读
-    <Show when={!data.error} fallback={<p role="alert">分享链接不存在、已撤销或暂时无法访问。</p>}>
-      <Show when={data()} keyed fallback={<p>正在读取分享…</p>}>{session => <>
-        <h1>{session.name}</h1>
-        <Drawing data={session} />
-        <For each={session.messages}>{item => <article>
-          <strong>{item.role === 'user' ? '题目' : '数学助手'}</strong>
-          <Show when={item.role === 'assistant'} fallback={<p>{item.content}</p>}>
-            <div class="md" innerHTML={renderMarkdown(item.content)} />
-          </Show>
-        </article>}</For>
-      </>}</Show>
-    </Show>
-  </main>
+
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(location.href)
+      setCopied(true)
+      toast('已复制分享链接', 'success')
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      toast('请复制浏览器地址栏中的链接', 'info')
+    }
+  }
+
+  return (
+    <div class="shared-shell">
+      <header class="shared-topbar">
+        <A class="brand" href="/">
+          <img src="/design/mark.svg" width="28" height="28" alt="" />
+          <span>AI GeoGebra</span>
+        </A>
+        <span class="share-badge active">公开只读</span>
+        <div class="topbar-gap" />
+        <button type="button" class="btn ghost" onClick={() => void copyUrl()}>
+          <Icon name={copied() ? 'check' : 'copy'} />{copied() ? '已复制' : '复制链接'}
+        </button>
+        <A class="btn" href={data()?.session ? `/try?mode=${data()!.session.mode}` : '/try'}>
+          我也要画 <Icon name="arrow-right" />
+        </A>
+      </header>
+      <main class="page shared-page" id="main-content">
+        <Show when={!data.error} fallback={
+          <div class="empty-panel shared-error">
+            <Icon name="alert" />
+            <h1>分享链接不可用</h1>
+            <p role="alert">该分享链接不存在、已撤销或暂时无法访问。</p>
+            <A class="btn" href="/">返回首页</A>
+          </div>
+        }>
+          <Show when={data()} keyed fallback={
+            <div class="shared-loading-page" role="status">
+              <div class="skeleton" /><div class="skeleton short" />
+              <p>正在读取分享内容…</p>
+            </div>
+          }>{({ session, updated }) => (
+            <>
+              <header class="shared-head">
+                <span class="dashboard-session-mode" data-mode={session.mode}>{modeDefinition(session.mode).fullLabel}</span>
+                <h1>{session.name || '未命名分享'}</h1>
+                <Show when={updated}><p class="meta">最近更新：{sessionTime(updated)}</p></Show>
+              </header>
+              <Drawing data={session} />
+              <section class="shared-messages" aria-label="对话记录">
+                <For each={session.messages}>{item => (
+                  <article class={item.role}>
+                    <strong>{item.role === 'user' ? '题目' : '数学助手'}</strong>
+                    <Show when={item.role === 'assistant'} fallback={<p>{item.content}</p>}>
+                      <div class="md" innerHTML={renderMarkdown(item.content)} />
+                    </Show>
+                  </article>
+                )}</For>
+              </section>
+            </>
+          )}</Show>
+        </Show>
+      </main>
+    </div>
+  )
 }
