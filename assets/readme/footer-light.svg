@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 108" width="1200" height="108" fill="none">
+  <defs>
+    <pattern id="fg-l" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" stroke="#0f1f2e" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="fw-l" cx="50%" cy="0%" r="75%">
+      <stop offset="0%" stop-color="#0b6e75" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0b6e75" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fl-l" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b6e75" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#0b6e75" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#0b6e75" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="108" rx="18" fill="#f4f7f9"/>
+  <rect width="1200" height="108" rx="18" fill="url(#fg-l)"/>
+  <rect width="1200" height="108" rx="18" fill="url(#fw-l)"/>
+  <rect x="0.5" y="0.5" width="1199" height="107" rx="17.5" stroke="#0f1f2e" stroke-opacity="0.09"/>
+  <line x1="60" y1="1" x2="1140" y2="1" stroke="url(#fl-l)" stroke-width="1.5"/>
+  <!-- subtle 6 mode dots -->
+  <g transform="translate(556, 28)">
+    <circle cx="0" cy="0" r="3" fill="#0b6e75"/>
+    <circle cx="17.6" cy="0" r="3" fill="#3e5ec4"/>
+    <circle cx="35.2" cy="0" r="3" fill="#7e49b3"/>
+    <circle cx="52.8" cy="0" r="3" fill="#b45c1e"/>
+    <circle cx="70.4" cy="0" r="3" fill="#126ca8"/>
+    <circle cx="88" cy="0" r="3" fill="#1d7660"/>
+  </g>
+  <text x="600" y="59" text-anchor="middle" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="700" letter-spacing="0.18em" fill="#0f1f2e">AI GEOGEBRA</text>
+  <text x="600" y="81" text-anchor="middle" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" fill="#465d71" letter-spacing="0.04em">Precision Optical Atelier  ·  Crafted for Mathematics Education &amp; Exploration  ·  MIT License</text>
+</svg>

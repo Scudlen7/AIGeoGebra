@@ -2,121 +2,219 @@
 
 <div align="center">
 
-[![CI][ci-shield]][ci-url]
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-en-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/hero-en-light.webp">
+  <img alt="AI GeoGebra — Interactive Natural-Language Mathematics Studio" src="assets/readme/hero-en-light.webp" width="100%">
+</picture>
 
 <br />
 
-<a href="https://github.com/Scudlen7/AIGeoGebra">
-  <img src="public/design/mark.svg" alt="AI GeoGebra Logo" width="88" height="88">
-</a>
+<p>
+  <a href="README.md">简体中文</a> &nbsp;·&nbsp; <strong>English</strong>
+  &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+  <a href="https://47.123.3.22/"><strong>🌐 Live Demo</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-quick-start"><strong>⚡ Quick Start</strong></a>
+  &nbsp;·&nbsp;
+  <a href="DEVELOPMENT.md"><strong>📘 Dev Guide (中文)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Scudlen7/AIGeoGebra/issues/new"><strong>🐛 Report Issue</strong></a>
+</p>
 
-<h1 align="center">AI GeoGebra</h1>
+<p>
+  <a href="https://github.com/Scudlen7/AIGeoGebra/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Scudlen7/AIGeoGebra/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0f1f2e&color=0b6e75"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-0b6e75?style=flat-square&labelColor=0f1f2e"></a>
+  <img alt="SolidJS + TypeScript" src="https://img.shields.io/badge/SolidJS_1.9-TypeScript_5.8-126ca8?style=flat-square&labelColor=0f1f2e">
+  <img alt="GeoGebra 5.4" src="https://img.shields.io/badge/GeoGebra-5.4.931.2-3e5ec4?style=flat-square&labelColor=0f1f2e">
+  <img alt="Vercel AI SDK v6" src="https://img.shields.io/badge/AI_SDK-v6-1d7660?style=flat-square&labelColor=0f1f2e">
+</p>
+
+</div>
+
+<br />
 
 <p align="center">
-  <strong>An Interactive Natural-Language Mathematics Studio</strong>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-workbench-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/showcase-workbench-light.webp">
+    <img alt="AI GeoGebra live workbench constructing the circumcircle of right triangle ABC" src="assets/readme/showcase-workbench-light.webp" width="100%">
+  </picture>
   <br />
-  Describe a math problem — or drop images and PDFs — and watch AI construct, verify, and explain it live on a real GeoGebra canvas.
-  <br />
-  <br />
-  <a href="README.md">简体中文</a> &middot; <strong>English</strong>
-  <br />
-  <br />
-  <a href="https://47.123.3.22/"><strong>🌐 Live Demo »</strong></a>
-  &middot;
-  <a href="DEVELOPMENT.md"><strong>📘 Development Guide (中文)</strong></a>
-  &middot;
-  <a href="https://github.com/Scudlen7/AIGeoGebra/issues/new">🐛 Report Bug</a>
-  &middot;
-  <a href="https://github.com/Scudlen7/AIGeoGebra/issues/new">💡 Request Feature</a>
+  <sub>Live capture from <code>47.123.3.22</code>: natural-language prompt → ordered GeoGebra commands → board-grounded measurements (<code>O(2, 1.5)</code>, radius <code>OB = 2.5</code>, hypotenuse <code>BC = 5</code>), showcased in both Light Drafting Paper and Dark Observatory Slate themes.</sub>
 </p>
 
 <br />
 
-[![SolidJS][SolidJS-badge]][SolidJS-url]
-[![TypeScript][TypeScript-badge]][TypeScript-url]
-[![Vite][Vite-badge]][Vite-url]
-[![GeoGebra][GeoGebra-badge]][GeoGebra-url]
-[![Vercel AI SDK][AISDK-badge]][AISDK-url]
-[![KaTeX][KaTeX-badge]][KaTeX-url]
-[![PocketBase][PocketBase-badge]][PocketBase-url]
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/divider-light.svg">
+    <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  </picture>
+</p>
 
-</div>
+## Why AI GeoGebra
 
----
+> Converse with a math assistant on the left while constructing, dragging, and verifying live objects on a genuine embedded **[GeoGebra](https://www.geogebra.org/)** engine on the right.
 
-<!-- TABLE OF CONTENTS -->
-<details open>
-<summary><strong>📑 Table of Contents (click to expand / collapse)</strong></summary>
+<table width="100%">
+  <thead>
+    <tr>
+      <th width="33%" align="left">Traditional Math Software</th>
+      <th width="33%" align="left">Plain AI Chatbots</th>
+      <th width="34%" align="left">✦ AI GeoGebra</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td valign="top">Steep command-syntax learning curve slows down quick classroom demos and student exploration.</td>
+      <td valign="top">Can only describe figures in prose — no draggable canvas, no live geometry, and frequent mental-math drift.</td>
+      <td valign="top"><strong>Prompt / images / PDFs</strong> → ordered live commands → <strong>incremental self-healing</strong> → <strong>board-grounded values</strong>, exports &amp; QR sharing.</td>
+    </tr>
+  </tbody>
+</table>
 
-- [✨ Why AI GeoGebra](#-why-ai-geogebra)
-- [🧭 Six Calculator Modes](#-six-calculator-modes)
-- [🧠 Architecture & Tool-Calling Loop](#-architecture--tool-calling-loop)
-- [🚀 Key Features](#-key-features)
-- [🎨 Design System & UX](#-design-system--ux)
-- [⚡ Quick Start](#-quick-start)
-- [⌨️ Shortcuts & Prompt Cheatsheet](#️-shortcuts--prompt-cheatsheet)
-- [🧪 Verification & Test Matrix](#-verification--test-matrix)
-- [🗺️ Roadmap](#️-roadmap)
-- [❓ FAQ](#-faq)
-- [🤝 Contributing](#-contributing)
-- [📄 License & Acknowledgments](#-license--acknowledgments)
+<br />
+
+<table>
+  <tr>
+    <td width="58%" valign="middle">
+      <img src="assets/readme/lab-thales-dark.gif" alt="Interactive landing math lab demonstrating Thales' theorem" width="100%">
+    </td>
+    <td width="42%" valign="middle">
+      <h3>Zero-Wait Interactive Math Lab</h3>
+      <p>Before signing in — or even loading the external applet — try <strong>3 draggable live SVG labs</strong> right on the landing page:</p>
+      <ul>
+        <li><strong>Thales' Theorem</strong>: drag point <code>P</code> on the semicircle to watch central angle <code>θ</code>, inscribed angle, and chord ratios update live</li>
+        <li><strong>Discriminant Intersections</strong>: tune parabola curvature <code>a</code> and line slope <code>k</code> to explore <code>Δ</code></li>
+        <li><strong>Normal CDF</strong>: scrub critical value <code>z</code> to shade left/right tails and density in real time</li>
+      </ul>
+      <p><a href="https://47.123.3.22/"><strong>Launch Live Demo →</strong></a></p>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/divider-light.svg">
+    <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  </picture>
+</p>
+
+## Six Calculator Modes
+
+Each mode maintains isolated sessions, tailored command policies, and static pre-flight diagnostics — launch any sample straight from `/`, `/help`, or the <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> Command Palette:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/modes-en-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/modes-en-light.svg">
+    <img alt="Six AI GeoGebra calculator modes: Geometry, Spatial 3D, Probability, Scientific, Graphing, Symbolic CAS" src="assets/readme/modes-en-light.svg" width="100%">
+  </picture>
+</p>
+
+<details>
+<summary><strong>📝 Sample Prompts Across All Six Modes</strong></summary>
+
+<br />
+
+| Mode | Official Engine | Sample Prompt |
+| :--- | :---: | :--- |
+| **Geometry** | `Geometry` | `Draw triangle ABC with A(0,0), B(5,0), C(1,4) and construct its circumcircle and circumcenter.` |
+| **Spatial 3D** | `3D` | `Plot the paraboloid f(x, y) = x^2 + y^2 and explain its symmetry.` |
+| **Probability** | `Classic (B)` | `Standard normal Z ~ N(0,1): calculate P(-1.96 <= Z <= 1.96).` |
+| **Scientific** | `Scientific` | `Compute sin(30°) + cos(60°) + log(100) step by step.` |
+| **Graphing** | `Graphing` | `Plot y = x² and y = 2x + 3, mark their intersections, and solve.` |
+| **Symbolic CAS** | `CAS` | `Differentiate f(x) = x³ + 2x and evaluate ∫₀¹ 2x dx.` |
 
 </details>
 
----
+<br />
 
-## ✨ Why AI GeoGebra
+## Visual Gallery
 
-> [!NOTE]
-> **AI GeoGebra** fuses natural-language reasoning with a genuine embedded [GeoGebra](https://www.geogebra.org/) engine: converse with a math assistant on the left while constructing, dragging, and verifying live mathematical objects on the right.
+### Four Live GeoGebra Engines in Production
 
-```diff
-- Traditional GeoGebra: steep command-syntax learning curve for quick lessons and exploration
-- Plain AI Chatbots: can only describe figures in prose without drawing, dragging, or measuring
-+ AI GeoGebra: natural language / images / PDFs → ordered commands → live canvas → self-healing
-+ Classroom-ready: light drafting & dark blackboard modes, presentation scale, exports, QR sharing
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-gallery-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/showcase-gallery-light.webp">
+    <img alt="Live GeoGebra outputs across 3D, Graphing, Probability, and CAS" src="assets/readme/showcase-gallery-light.webp" width="100%">
+  </picture>
+</p>
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+### Responsive Multi-Device, Command Palette & Dashboard
 
----
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-landing-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/showcase-landing-light.webp">
+        <img alt="Desktop and 390px mobile responsive landing page" src="assets/readme/showcase-landing-light.webp" width="100%">
+      </picture>
+      <p align="center"><sub><strong>Desktop + Mobile Responsive</strong> · Tuned from <code>320px</code> phones to <code>1440px+</code> displays</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img alt="Global Ctrl/Cmd + K command palette" src="assets/readme/showcase-palette-dark.webp" width="100%">
+      <p align="center"><sub><strong>Command Palette (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>)</strong> · Search sessions, switch modes, export &amp; toggle theme</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-dashboard-dark.webp">
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/showcase-dashboard-light.webp">
+        <img alt="AI GeoGebra dashboard with usage metrics and 7-day request chart" src="assets/readme/showcase-dashboard-light.webp" width="100%">
+      </picture>
+      <p align="center"><sub><strong>Workbench Dashboard</strong> · Usage metrics, 7-day activity chart, list &amp; thumbnail-wall views, topic filters, pinning, and 5-second undo delete</sub></p>
+    </td>
+  </tr>
+</table>
 
-## 🧭 Six Calculator Modes
+<details>
+<summary><strong>🎨 Preview: Liquid-Glass Auth Screen (Light &amp; Dark)</strong></summary>
 
-Each mode maintains isolated sessions, tailored command policies, and static pre-flight diagnostics:
+<br />
 
-| Mode | Official Engine | Core Capabilities | Sample Prompt |
-| :--- | :---: | :--- | :--- |
-| **Geometry** | `Geometry` | Points, lines, circles, polygons, tangents, centers, toggleable axes | `Draw triangle ABC with A(0,0), B(4,0), C(1,3) and its altitude on AB` |
-| **3D** | `3D` | 3D points, planes, pyramids, prisms, spheres, cylinders, cones, surfaces | `Construct pyramid ABCD with base A(0,0,0), B(3,0,0), C(1,2,0) and apex D(1,1,3)` |
-| **Probability** | `Classic (B)` | 15 continuous & discrete distributions with shaded intervals & quantiles | `Standard normal distribution: find P(Z <= 1.96)` |
-| **Scientific** | `Scientific` | Elementary functions, roots, logs, factorials, degree/radian toggle | `Compute sin(30°) + log(100)` |
-| **Graphing** | `Graphing` | 2D functions, equations, inequalities, sliders, curve intersections | `Explore y=a(x-1)² with slider a` |
-| **CAS** | `CAS` | Exact solving, factoring, simplifying, derivatives, integrals, limits | `Solve x² - 5x + 6 = 0 exactly` |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-login-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/showcase-login-light.webp">
+    <img alt="Liquid-glass authentication screen" src="assets/readme/showcase-login-light.webp" width="100%">
+  </picture>
+</p>
 
-> [!TIP]
-> Jump straight into any mode with a prefilled example from the landing page, `/help`, or the global Command Palette (<kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd>).
+</details>
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+<br />
 
----
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/divider-light.svg">
+    <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  </picture>
+</p>
 
-## 🧠 Architecture & Tool-Calling Loop
+## Architecture & Self-Healing Loop
 
-```mermaid
-flowchart LR
-  A["Prompt / Images / PDF"] --> B["AI Assistant (AI SDK v6 Tool Calling)"]
-  B -->|"Ordered GeoGebra Commands"| C["Static Policy & Syntax Diagnostics"]
-  C -->|"Execute Live"| D["Real GeoGebra Engine"]
-  D -->|"Measured Values & Errors"| B
-  D -->|"Manual Drag / Edit Events"| E["Cloud / Local XML Snapshot Sync"]
-  B -->|"Grounded in Board Values"| F["Step-by-Step Explanation + KaTeX"]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/arch-en-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/arch-en-light.svg">
+    <img alt="AI GeoGebra system architecture and incremental self-healing loop" src="assets/readme/arch-en-light.svg" width="100%">
+  </picture>
+</p>
+
+<details>
+<summary><strong>📐 Mermaid Tool-Calling Sequence Diagram</strong></summary>
+
+<br />
 
 ```mermaid
 sequenceDiagram
@@ -138,51 +236,63 @@ sequenceDiagram
   end
   G-->>W: Return exact measured values
   L-->>W: Stream explanation grounded in real values + KaTeX
-  W-->>U: Highlight objects, archive command log & sync snapshot
+  W-->>U: Highlight objects, log steps & sync XML snapshot
 ```
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+</details>
 
----
+<br />
 
-## 🚀 Key Features
+## Engineering Highlights
 
-| Area | Highlights | Status |
-| :--- | :--- | :---: |
-| **Self-Healing Tool Loop** | Multi-step tool calling, stop-on-first-error, retry only failed steps, strip stray DSML markup | ✅ |
-| **Board-Grounded Math** | Coordinates, lengths, angles, areas, and CAS results are read directly from GeoGebra | ✅ |
-| **Live Thinking Trace** | Toggleable deep-thinking mode with live streaming progress, step count, and elapsed time | ✅ |
-| **Multi-Attachment Strip** | Up to 6 PNG/JPEG/WebP images, text/scanned PDFs, and text/LaTeX files with preview carousel | ✅ |
-| **Command Palette (`⌘K`)** | Keyboard-first search across actions, modes, recent cloud sessions, exports, and themes | ✅ |
-| **Exports & QR Sharing** | Download `PNG`, `SVG`, printable `PDF` handout, `JSON` archive, or QR-enabled read-only share links | ✅ |
-| **Dashboard & History** | AI auto-titling, inline rename, pinning, topic filters, list / zero-orphan bento thumbnail wall | ✅ |
-| **Classroom Controls** | Dashed auxiliary lines, animations, fit view, focus board, and clean presentation text scale | ✅ |
-| **BYO Model Providers** | 20+ presets (OpenAI-compatible & Anthropic), `AES-256-GCM` server encryption & SSRF protection | ✅ |
-| **Guest & Cloud Auth** | Local `/try` mode; cloud sync queue with 30-min idle / 8-hour hard session expiry | ✅ |
+<table width="100%">
+  <tr>
+    <td width="33%" valign="top">
+      <h4>🔁 Incremental Self-Healing</h4>
+      <p>Vercel AI SDK v6 multi-step tool calling (<code>stepCountIs(6)</code>) halts on first error and retries only failed &amp; <code>skipped</code> commands, while stripping stray DSML / <code>tool_call</code> tags.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h4>🎯 Board-Grounded Math</h4>
+      <p>Coordinates, lengths, angles, areas, and CAS results are read directly from GeoGebra <code>value</code> fields, paired with low temperature (<code>0.2</code>) and an 80-object recent-first context.</p>
+    </td>
+    <td width="34%" valign="top">
+      <h4>📎 Multimodal Strip</h4>
+      <p>Drag, paste, or upload up to <strong>6 attachments</strong> (<code>PNG/JPEG/WebP</code>, text/scanned <code>PDF</code>, and <code>TXT/MD/CSV/JSON/TEX</code>) with a full preview carousel.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>🎓 Classroom &amp; Exports</h4>
+      <p>Dashed/color/thickness/animation controls, fit view, focus board, and Blackboard Invert mode; export <code>PNG</code>, <code>SVG</code>, printable <code>PDF</code> handouts, <code>JSON</code>, and QR read-only share links.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h4>🔐 20+ BYO Providers</h4>
+      <p><strong>20 curated presets</strong> across OpenAI-compatible and Anthropic protocols; API keys are sealed server-side with <code>AES-256-GCM</code> + AAD and protected by public-HTTPS SSRF filtering.</p>
+    </td>
+    <td width="34%" valign="top">
+      <h4>💾 Dual-Mode Storage</h4>
+      <p>Local <code>/try</code> guest sandbox alongside PocketBase cloud sync (7 board listeners), <strong>30-min idle / 8-hour max</strong> session expiry, and <code>DOMPurify</code> output sanitization.</p>
+    </td>
+  </tr>
+</table>
 
 > [!IMPORTANT]
-> **Security First**: Personal API keys are never returned to the browser. They are sealed server-side with `AES-256-GCM` (bound to user and endpoint AAD), restricted to standard-port public HTTPS hosts without redirects, and all model output passes through `DOMPurify`.
+> **Security Boundary**: Personal API keys are never returned to the browser. Upstream requests allow only standard-port (443) public HTTPS hosts and block internal IPs and 3xx redirects.
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+<br />
 
----
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/divider-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/divider-light.svg">
+    <img alt="" src="assets/readme/divider-light.svg" width="100%">
+  </picture>
+</p>
 
-## 🎨 Design System & UX
+## Quick Start
 
-Built on the **Precision Optical Atelier** design system:
-
-- **Dual Optical Themes**: Light drafting-paper grid (`#f4f7f9`) with architectural teal (`#0b6e75`) and warm brass (`#b96e0e`) accents; dark observatory slate (`#091119`) with luminous mint (`#4dd8c8`), plus **Soft Canvas** and **Blackboard Invert** toggles for comfortable night sessions.
-- **Interactive Landing Lab**: Three live SVG demos (Thales' theorem with draggable point `P`, parabola-line discriminant Δ intersections, and shaded normal distribution CDF) work instantly without loading the external applet.
-- **Crafted Browser Surfaces**: Unified Phosphor-style SVG icon set across the whole app, thin themed scrollbars, `tabular-nums` alignment, and smooth responsive layouts from `320px` to `1440px+`.
-
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
-
----
-
-## ⚡ Quick Start
-
-> [!WARNING]
-> **Requirements**: `Node.js ≥ 20.19`, `PocketBase 0.40.4` (for accounts, cloud sessions, usage, and personal providers), and network access to `https://www.geogebra.org/`.
+> [!NOTE]
+> **Requirements**: `Node.js ≥ 20.19`, `PocketBase 0.40.4` (for accounts, cloud sync, and encrypted BYO providers), and network access to `https://www.geogebra.org/`.
 
 ```bash
 git clone https://github.com/Scudlen7/AIGeoGebra.git
@@ -192,13 +302,14 @@ cp .env.example .env
 npm run dev
 ```
 
-Sign in and add a provider under **Settings → Model Preferences → Custom Model Providers** to start constructing. Full PocketBase, environment variable, EdgeOne Pages deployment, and API documentation is maintained in **[DEVELOPMENT.md (中文)](DEVELOPMENT.md)**.
+Sign in and add a provider under **Settings → Model Preferences** to begin. For PocketBase setup, env vars, EdgeOne Pages deployment, and API endpoints, see **[DEVELOPMENT.md (中文)](DEVELOPMENT.md)**.
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+<br />
 
----
+<details>
+<summary><strong>⌨️ Keyboard Shortcuts</strong></summary>
 
-## ⌨️ Shortcuts & Prompt Cheatsheet
+<br />
 
 | Shortcut | Scope | Action |
 | :--- | :---: | :--- |
@@ -209,125 +320,69 @@ Sign in and add a provider under **Settings → Model Preferences → Custom Mod
 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>B</kbd> | Desktop | Toggle sidebar |
 | <kbd>Esc</kbd> | Global | Stop generation, close dialog, or exit Focus Board |
 
-<details>
-<summary><strong>📝 Sample Prompts Across All Six Modes</strong></summary>
-
-- **Geometry**: Draw triangle `ABC` with `A(0,0)`, `B(5,0)`, `C(1,4)` and construct its circumcircle and circumcenter.
-- **3D**: Construct plane `ABC` (`A(0,0,0), B(3,0,0), C(0,3,1)`) and line `PQ` (`P(0,0,3), Q(3,3,0)`), mark their intersection.
-- **Graphing**: Create sliders `a`, `b`, plot `f(x) = a(x-b)²`, and explain the effect of each parameter.
-- **Probability**: Standard normal `Z ~ N(0,1)` — calculate `P(-1.96 <= Z <= 1.96)`.
-- **Scientific**: Evaluate `(2.5 × 10^3) × (3.2 × 10^-1)`.
-- **CAS**: Differentiate `f(x) = x³ + 2x` and integrate `2x` from `0` to `1`.
-
 </details>
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+<details>
+<summary><strong>🧪 Verification &amp; Test Matrix</strong></summary>
 
----
-
-## 🧪 Verification & Test Matrix
+<br />
 
 | Command | Description | Coverage |
 | :--- | :--- | ---: |
 | `npm run build` | Strict `tsc --noEmit` check + Vite production bundle | Full app |
-| `npm test` | `node:test` suite (state, snapshots, policy, probability, proxy, attachments) | 101+ tests |
+| `npm test` | `node:test` unit suite (state, snapshots, policy, probability, proxy, attachments) | **101 / 101 pass** |
 | `npm run test:browser` | Playwright E2E across `320px` – `1440px` viewports | 3 specs |
 | `npm run test:integration` | Isolated PocketBase + in-memory SMTP auth/share/usage suite | E2E |
 | `npm run test:math` | Optional 6-mode, 23-case live math verification (`LIVE_GEOGEBRA=1` / `LIVE_LLM=1`) | Math |
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+</details>
 
----
+<details>
+<summary><strong>❓ FAQ</strong></summary>
 
-## 🗺️ Roadmap
+<br />
 
-- [x] All 6 calculator modes (Geometry / 3D / Probability / Scientific / Graphing / CAS)
-- [x] Multi-step self-healing tool calling, measured-value grounding & pedagogical styling
-- [x] Multi-attachment images/PDFs/text, preview modal & live deep-thinking trace
-- [x] Precision Optical Atelier design system, dual themes & blackboard invert mode
-- [x] Multi-tab interactive landing showcase, zero-orphan bento wall & interactive `/help`
-- [x] Global `Ctrl/⌘ + K` Command Palette, one-click reply & code copy, inline rename
-- [x] PNG / SVG / PDF / JSON exports & QR read-only share links
+- **“Model not configured”?**
+  Open **Settings → Model Preferences** and add an OpenAI-compatible or Anthropic provider with your own API key.
+- **Canvas too bright in dark mode?**
+  Open the board menu (`⋮`) in the stage toolbar and toggle **Soft Canvas** or **Blackboard Invert**.
+- **Will self-healing duplicate already-created objects?**
+  No — execution halts at the first failure and retries only the corrected command and remaining `skipped` queue.
+
+</details>
+
+<br />
+
+## Roadmap & Contributing
+
+- [x] All 6 calculator modes, static policy checks & board-grounded answers
+- [x] Multi-step self-healing tool calling, toggleable thinking & classroom controls
+- [x] Multimodal attachment strip, preview carousel, exports & QR read-only sharing
+- [x] Precision Optical Atelier dual themes, landing math lab & `Ctrl/⌘ + K` Command Palette
 - [ ] Step-by-step construction playback timeline
 - [ ] Optional local mirror / offline cache for GeoGebra assets
 - [ ] Shared classroom collections & template gallery
 
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
+[Issues](https://github.com/Scudlen7/AIGeoGebra/issues) and PRs are welcome: Fork → branch `feat/*` → run `npm test && npm run build && npm run test:browser` → open a Pull Request.
 
----
+<p align="left">
+  <a href="https://github.com/Scudlen7/AIGeoGebra/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=Scudlen7/AIGeoGebra" alt="Contributors" />
+  </a>
+</p>
 
-## ❓ FAQ
+## License & Acknowledgments
 
-<details>
-<summary><strong>Q1: Why do I see “model not configured”?</strong></summary>
+Distributed under the **[MIT License](LICENSE)**. Thanks to [GeoGebra](https://www.geogebra.org/), [SolidJS](https://www.solidjs.com/), [Vite](https://vite.dev/), [Vercel AI SDK](https://sdk.vercel.ai/), [PocketBase](https://pocketbase.io/), [KaTeX](https://katex.org/), and [Phosphor Icons](https://phosphoricons.com/).
 
-Go to **Settings → Model Preferences → Custom Model Providers**, add an OpenAI-compatible or Anthropic provider with your own API key, and set a default model.
-</details>
+<br />
 
-<details>
-<summary><strong>Q2: Is the canvas too bright in dark mode?</strong></summary>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/footer-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/footer-light.svg">
+    <img alt="AI GeoGebra — Precision Optical Atelier · MIT License" src="assets/readme/footer-light.svg" width="100%">
+  </picture>
+</p>
 
-Open the board menu (`⋮`) in the stage toolbar and toggle **Soft Canvas** or **Blackboard Invert** for comfortable night-time contrast.
-</details>
-
-<details>
-<summary><strong>Q3: Will auto-correction duplicate objects that already succeeded?</strong></summary>
-
-No — execution halts on the first failed step and retries only the corrected failure and subsequent `skipped` commands.
-</details>
-
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
-
----
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create your branch: `git checkout -b feat/your-feature`
-3. Verify locally with `npm test && npm run build && npm run test:browser`
-4. Commit and open a Pull Request
-
-### Contributors
-
-<a href="https://github.com/Scudlen7/AIGeoGebra/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Scudlen7/AIGeoGebra" alt="Contributors" />
-</a>
-
-<p align="right">(<a href="#readme-top">⬆️ back to top</a>)</p>
-
----
-
-## 📄 License & Acknowledgments
-
-Distributed under the **MIT License**. See [LICENSE](LICENSE).
-
-Thanks to [GeoGebra](https://www.geogebra.org/), [SolidJS](https://www.solidjs.com/), [Vite](https://vite.dev/), [Vercel AI SDK](https://sdk.vercel.ai/), [PocketBase](https://pocketbase.io/), [KaTeX](https://katex.org/), [Phosphor Icons](https://phosphoricons.com/), [NameThatUI](https://namethatui.com/), [guodongxiaren/README](https://github.com/guodongxiaren/README), and [Best-README-Template](https://github.com/othneildrew/Best-README-Template).
-
-<!-- MARKDOWN LINKS & IMAGES -->
-[ci-shield]: https://img.shields.io/github/actions/workflow/status/Scudlen7/AIGeoGebra/ci.yml?branch=main&style=for-the-badge&label=CI
-[ci-url]: https://github.com/Scudlen7/AIGeoGebra/actions/workflows/ci.yml
-[contributors-shield]: https://img.shields.io/github/contributors/Scudlen7/AIGeoGebra.svg?style=for-the-badge
-[contributors-url]: https://github.com/Scudlen7/AIGeoGebra/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/Scudlen7/AIGeoGebra.svg?style=for-the-badge
-[forks-url]: https://github.com/Scudlen7/AIGeoGebra/network/members
-[stars-shield]: https://img.shields.io/github/stars/Scudlen7/AIGeoGebra.svg?style=for-the-badge
-[stars-url]: https://github.com/Scudlen7/AIGeoGebra/stargazers
-[issues-shield]: https://img.shields.io/github/issues/Scudlen7/AIGeoGebra.svg?style=for-the-badge
-[issues-url]: https://github.com/Scudlen7/AIGeoGebra/issues
-[license-shield]: https://img.shields.io/github/license/Scudlen7/AIGeoGebra.svg?style=for-the-badge
-[license-url]: https://github.com/Scudlen7/AIGeoGebra/blob/main/LICENSE
-
-[SolidJS-badge]: https://img.shields.io/badge/SolidJS-2C4F7C?style=for-the-badge&logo=solid&logoColor=white
-[SolidJS-url]: https://www.solidjs.com/
-[TypeScript-badge]: https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white
-[TypeScript-url]: https://www.typescriptlang.org/
-[Vite-badge]: https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white
-[Vite-url]: https://vite.dev/
-[GeoGebra-badge]: https://img.shields.io/badge/GeoGebra-6666CC?style=for-the-badge&logo=geogebra&logoColor=white
-[GeoGebra-url]: https://www.geogebra.org/
-[AISDK-badge]: https://img.shields.io/badge/Vercel_AI_SDK-000000?style=for-the-badge&logo=vercel&logoColor=white
-[AISDK-url]: https://sdk.vercel.ai/
-[KaTeX-badge]: https://img.shields.io/badge/KaTeX-016A71?style=for-the-badge&logo=latex&logoColor=white
-[KaTeX-url]: https://katex.org/
-[PocketBase-badge]: https://img.shields.io/badge/PocketBase-B8DBE4?style=for-the-badge&logo=pocketbase&logoColor=1c1b18
-[PocketBase-url]: https://pocketbase.io/
+<p align="right"><sub><a href="#readme-top">↑ back to top</a></sub></p>

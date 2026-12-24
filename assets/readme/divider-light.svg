@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 24" width="1200" height="24" fill="none">
+  <defs>
+    <linearGradient id="div-l" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f1f2e" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#0f1f2e" stop-opacity="0.14"/>
+      <stop offset="46%" stop-color="#0b6e75" stop-opacity="0.45"/>
+      <stop offset="54%" stop-color="#0b6e75" stop-opacity="0.45"/>
+      <stop offset="82%" stop-color="#0f1f2e" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0f1f2e" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <line x1="20" y1="12" x2="574" y2="12" stroke="url(#div-l)" stroke-width="1"/>
+  <line x1="626" y1="12" x2="1180" y2="12" stroke="url(#div-l)" stroke-width="1"/>
+  <circle cx="585" cy="12" r="1.6" fill="#0b6e75" fill-opacity="0.55"/>
+  <path d="M600 6.5 L605.5 12 L600 17.5 L594.5 12 Z" stroke="#0b6e75" stroke-opacity="0.72" stroke-width="1.2" fill="#f4f7f9"/>
+  <circle cx="600" cy="12" r="1.8" fill="#b96e0e"/>
+  <circle cx="615" cy="12" r="1.6" fill="#0b6e75" fill-opacity="0.55"/>
+  <line x1="200" y1="9" x2="200" y2="15" stroke="#0f1f2e" stroke-opacity="0.14" stroke-width="1"/>
+  <line x1="400" y1="9" x2="400" y2="15" stroke="#0f1f2e" stroke-opacity="0.18" stroke-width="1"/>
+  <line x1="800" y1="9" x2="800" y2="15" stroke="#0f1f2e" stroke-opacity="0.18" stroke-width="1"/>
+  <line x1="1000" y1="9" x2="1000" y2="15" stroke="#0f1f2e" stroke-opacity="0.14" stroke-width="1"/>
+</svg>
