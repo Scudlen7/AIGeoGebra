@@ -168,9 +168,6 @@
     background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
     background-position: center;
   }
-  body:has(.landing)::before {
-    background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
-  }
 }
 
 /* Browser surfaces: selection & refined scrollbars */

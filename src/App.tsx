@@ -346,7 +346,15 @@ export function App(props: {
           sessionStorage.removeItem(key)
           if (typeof saved.prompt === 'string' && saved.prompt.trim()) {
             if (!owner && isCalculatorMode(saved.mode)) setMode(saved.mode)
-            setInput(saved.prompt); inputEl?.focus()
+            const pending = activeSession().input
+            if (!owner && pending?.trim() && pending !== saved.prompt) {
+              confirmation.ask({
+                title: '替换未发送的题目？',
+                description: '这个画板里还有未发送的内容。取消可保留原稿，替换后将填入刚带来的题目。',
+                action: '替换题目',
+                onConfirm: () => fillExample(saved.prompt),
+              })
+            } else fillExample(saved.prompt)
           }
         }
       } catch { /* Storage unavailable. */ }

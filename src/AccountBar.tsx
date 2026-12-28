@@ -28,7 +28,7 @@ function breadcrumbLabel(pathname: string) {
   return '页面未找到'
 }
 
-export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; sessionId?: string | null; home?: boolean }>) {
+export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; sessionId?: string | null; home?: boolean; onThemeChange?: (dark: boolean) => void }>) {
   const navigate = useNavigate()
   const location = useLocation()
   const mobileLayout = window.matchMedia('(max-width: 860px)')
@@ -65,6 +65,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
   createEffect(() => {
     const theme = dark() ? 'dark' : 'light'
     document.documentElement.dataset.theme = theme
+    props.onThemeChange?.(dark())
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark() ? '#091119' : '#f4f7f9')
   })
   createEffect(() => { location.pathname; location.search; close() })
@@ -98,8 +99,8 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
   }
   function logout() { pb.authStore.clear(); close(); navigate('/') }
   const homeSections = () => <>
-    <a class="nav-item" href="#modules" onClick={close}>数学模块</a>
-    <a class="nav-item" href="#example" onClick={close}>交互示例</a>
+    <a class="nav-item" href="#examples" onClick={close}>互动例题</a>
+    <a class="nav-item" href="#modules" onClick={close}>数学工具</a>
   </>
   const links = () => <>
     <A href="/" end class="nav-item" activeClass="active" aria-label="首页" title="首页" onClick={close}><Icon name="triangle" /><span>首页</span></A>
@@ -109,7 +110,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <A href="/settings" class="nav-item" activeClass="active" aria-label="账户设置" title="账户设置" onClick={close}><Icon name="gear-six" /><span>账户设置</span></A>
     </Show>
   </>
-  const brand = () => <A class="brand" href="/" aria-label="AI GeoGebra 首页" onClick={close}><img src="/design/mark.svg" alt="" /><span>AI GeoGebra</span></A>
+  const brand = () => <A class="brand" href="/" aria-label="AI GeoGebra 首页" onClick={close}><img src={props.home ? '/design/orbit.svg' : '/design/mark.svg'} alt="" /><span>AI GeoGebra</span></A>
   return <>
     <a class="skip-link" href="#main-content" onClick={skipToMain}>跳到主要内容</a>
     <Show when={!props.home}>
@@ -180,7 +181,11 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       </Show>
       <Show when={props.home}>
         {brand()}
-        <nav aria-label="主导航">{links()}{homeSections()}</nav>
+        <nav aria-label="主导航">
+          {homeSections()}
+          <A class="nav-item" href="/help">使用指南<Icon name="arrow-right" /></A>
+          <Show when={loggedIn()}><A class="nav-item" href="/dashboard">工作台</A></Show>
+        </nav>
       </Show>
       <div class="topbar-gap" />
       <button
@@ -203,7 +208,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
           <A class="btn ghost" href="/register">注册<Show when={!props.home}><Icon name="arrow-right" /></Show></A>
         </div>
       }>
-        <MenuButton class="user-menu" trigger={
+        <MenuButton class="user-menu" label={props.home ? String(authUser()?.name || '用户') : undefined} trigger={
           <>
             <span class="avatar" aria-hidden="true">{String(authUser()?.name || '用户').slice(0, 1)}</span>
             <span class="user-name">{String(authUser()?.name || '用户')}</span>

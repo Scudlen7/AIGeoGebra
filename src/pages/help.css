@@ -48,6 +48,17 @@
   gap: 14px;
 }
 .help-mode-head { display: flex; align-items: center; gap: 12px; }
+.help-mode-head .module-symbol {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--mode-color);
+  color: var(--panel);
+}
+.help-mode-head .module-symbol .icon { width: 24px; height: 24px; }
 .help-mode-head h2 { font-size: 17px; }
 .help-mode-head p { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .help-examples { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
