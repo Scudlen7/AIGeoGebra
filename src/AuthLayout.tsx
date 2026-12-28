@@ -1,4 +1,5 @@
 import { A } from '@solidjs/router'
+import './pages/auth.css'
 import { Show, type JSX } from 'solid-js'
 
 export function AuthLayout(props: {

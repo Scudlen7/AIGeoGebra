@@ -1,4 +1,5 @@
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
+import './dashboard.css'
 import { deferDelete, pendingDelete, toast } from '../Toast'
 import { createEffect, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { AccountBar } from '../AccountBar'

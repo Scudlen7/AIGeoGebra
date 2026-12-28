@@ -1,4 +1,5 @@
 import { A, Navigate, useNavigate, useSearchParams } from '@solidjs/router'
+import './home.css'
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'

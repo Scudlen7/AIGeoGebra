@@ -1,4 +1,5 @@
 import { A, useNavigate } from '@solidjs/router'
+import './help.css'
 import { For, Show } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'

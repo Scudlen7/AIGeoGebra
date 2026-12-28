@@ -1,0 +1,164 @@
+import type { PublicModel } from './api'
+import { buildAttachmentPayload, countAttachmentImages, MAX_ATTACHMENTS, MAX_IMAGES, prepareAttachment, type ComposerAttachment } from './attachments'
+import { captureBoard, scheduleFit } from './board'
+import { modeDefinition } from './modes'
+import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound, ModeSession, TurnActivity } from './types'
+
+export async function attachWorkspaceFiles(
+  files: File[],
+  existing: ComposerAttachment[],
+  isSameLoad: () => boolean,
+  setAttachments: (items: ComposerAttachment[]) => void,
+  setError: (msg: string) => void,
+  setAttaching: (value: boolean) => void,
+) {
+  if (!files.length) return
+  setAttaching(true)
+  const next = [...existing]
+  let firstError = ''
+  try {
+    for (const file of files) {
+      if (next.length >= MAX_ATTACHMENTS) {
+        firstError ||= `单轮最多添加 ${MAX_ATTACHMENTS} 个附件，已忽略超出部分。`
+        break
+      }
+      try {
+        const item = await prepareAttachment(file, { remainingImageSlots: Math.max(0, MAX_IMAGES - countAttachmentImages(next)) })
+        if (!isSameLoad()) return
+        next.push(item)
+        setAttachments([...next])
+      } catch (reason) {
+        firstError ||= reason instanceof Error ? reason.message : '无法读取所选文件，请重试。'
+      }
+    }
+    if (isSameLoad()) setError(firstError)
+  } finally {
+    setAttaching(false)
+  }
+}
+
+export async function executeWorkspaceTurn(params: {
+  id: CalculatorMode
+  model: PublicModel
+  turnUnit: AngleUnit
+  thinking: boolean
+  pending: ComposerAttachment[]
+  input: string
+  messages: ChatTurn[]
+  previousResults: ModeSession['report']
+  previousRounds: CommandRound[]
+  signal: AbortSignal
+  isCurrent: () => boolean
+  hasUserToggledThinking: () => boolean
+  onSaveTurnAttachments: (turnIndex: number, items: ComposerAttachment[]) => void
+  onPatch: (patch: Partial<ModeSession>) => void
+  onResetLive: () => void
+  onDraft: (text: string) => void
+  onReasoning: (text: string) => void
+  onActivity: (activity: TurnActivity | null) => void
+  onThinkingOpen: (open: boolean) => void
+  onElapsed: (ms: number) => void
+  onError: (msg: string) => void
+  onFinishTurn: () => void
+}) {
+  const { id, model, turnUnit, pending, signal, isCurrent } = params
+  const { displayText, promptText, images } = buildAttachmentPayload(pending, params.input)
+  if (!displayText || !modeDefinition(id).ready) return false
+  const turnIndex = params.messages.length
+  const history: ChatTurn[] = [...params.messages, { role: 'user', content: displayText }]
+  const turn = history.filter((message) => message.role === 'user').length
+  const batches: CommandRound['batches'] = []
+  const startedAt = Date.now()
+  const payloadMessages: ChatTurn[] = pending.length
+    ? [...history.slice(0, -1), { role: 'user' as const, content: promptText, ...(images.length ? { images } : {}) }]
+    : history
+  let streamedText = ''
+  let streamedReasoning = ''
+  let finishedMeta: { reasoning: string; durationMs: number; steps: string[] } | undefined
+  let completed = false
+
+  if (pending.length) params.onSaveTurnAttachments(turnIndex, pending)
+  params.onPatch({ messages: history, input: '', ...(id === 'scientific' ? { angleUnit: turnUnit } : {}) })
+  params.onResetLive()
+  params.onActivity({ phase: 'thinking', label: params.thinking ? '正在深度思考…' : '正在分析题目…', steps: [] })
+  params.onThinkingOpen(true)
+  const timer = window.setInterval(() => { if (isCurrent()) params.onElapsed(Date.now() - startedAt) }, 200)
+
+  try {
+    const { runTurn } = await import('./chat')
+    if (!isCurrent()) return true
+    signal.throwIfAborted()
+    const answer = await runTurn({
+      mode: id,
+      angleUnit: turnUnit,
+      model: model.id,
+      thinking: params.thinking,
+      connection: model.connection,
+      messages: payloadMessages,
+      previousResults: params.previousResults?.results,
+      signal,
+      onText: (text) => {
+        if (!isCurrent() || signal.aborted) return
+        streamedText = text
+        if (text.trim() && !params.hasUserToggledThinking()) params.onThinkingOpen(false)
+        params.onDraft(text)
+      },
+      onReasoning: (reasoningText) => {
+        if (!isCurrent() || signal.aborted) return
+        streamedReasoning = reasoningText
+        params.onReasoning(reasoningText)
+      },
+      onActivity: (activity) => {
+        if (!isCurrent() || signal.aborted) return
+        params.onActivity(activity)
+        if (activity.phase === 'answering' && !params.hasUserToggledThinking()) params.onThinkingOpen(false)
+      },
+      onFinish: (meta) => { finishedMeta = meta },
+      onReport: (next) => {
+        if (!isCurrent() || signal.aborted) return
+        const boardXml = captureBoard()
+        batches.push(next.results)
+        params.onPatch({ report: { ...next, timeline: [{ turn, batches: [...batches] }, ...params.previousRounds], ...(boardXml ? { boardXml } : {}) } })
+      },
+    })
+    if (!isCurrent()) return true
+    signal.throwIfAborted()
+    const durationMs = finishedMeta?.durationMs ?? Math.max(100, Date.now() - startedAt)
+    const reasoning = finishedMeta?.reasoning || streamedReasoning.trim()
+    const steps = finishedMeta?.steps?.length ? finishedMeta.steps : undefined
+    params.onPatch({
+      messages: [...history, {
+        role: 'assistant',
+        content: answer || (['scientific', 'probability', 'cas'].includes(id) ? '计算已完成。' : '作图已执行。'),
+        ...(reasoning ? { reasoning } : {}),
+        ...(steps ? { steps } : {}),
+        durationMs,
+      }],
+      input: '',
+    })
+    scheduleFit()
+    completed = true
+  } catch (reason) {
+    if (!isCurrent()) return true
+    if (!signal.aborted) {
+      const message = reason instanceof Error ? reason.message : '模型请求失败'
+      params.onError(images.length ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
+    }
+  } finally {
+    window.clearInterval(timer)
+    if (isCurrent()) {
+      if (!completed && streamedText.trim()) {
+        params.onPatch({
+          messages: [...history, {
+            role: 'assistant',
+            content: streamedText,
+            ...(streamedReasoning.trim() ? { reasoning: streamedReasoning.trim() } : {}),
+            durationMs: Math.max(100, Date.now() - startedAt),
+          }],
+        })
+      }
+      params.onFinishTurn()
+    }
+  }
+  return true
+}

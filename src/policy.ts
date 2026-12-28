@@ -10,6 +10,13 @@ const threeDCommands = [
   'Pyramid',
   'Cylinder',
   'Cone',
+  'Cube',
+  'Tetrahedron',
+  'PerpendicularLine',
+  'PerpendicularPlane',
+  'ParallelLine',
+  'Vector',
+  'Circle',
   'Intersect',
   'Midpoint',
   'Point',
@@ -19,8 +26,11 @@ const threeDCommands = [
   'Distance',
   'Angle',
   'Area',
+  'Delete',
   'SetLineStyle',
   'SetColor',
+  'SetFilling',
+  'SetPointSize',
   'SetLineThickness',
   'SetCaption',
   'ShowLabel',
@@ -96,12 +106,15 @@ function readCallArgument(expression: string, openIndex: number) {
 export function objectArguments(command: string) {
   // Leave expressions with locally bound variables to GeoGebra.
   if (/\b(?:Sequence|Zip|Curve|Surface)\s*\(/.test(command)) return []
-  const calls = /\b(?:Intersect|Line|Segment|Ray|Midpoint|Point|Circle|Polygon|Distance|Angle|Area|Locus|PerpendicularLine|PerpendicularBisector|ParallelLine|Tangent|Plane|Sphere|Prism|Pyramid|Cylinder|Cone)\s*\(/g
+  const calls = /\b(Intersect|Line|Segment|Ray|Midpoint|Point|Circle|Polygon|Distance|Angle|Area|Locus|PerpendicularLine|PerpendicularPlane|PerpendicularBisector|ParallelLine|Tangent|Plane|Sphere|Prism|Pyramid|Cylinder|Cone|Cube|Tetrahedron|Vector|SetColor|SetFilling|SetPointSize)\s*\(/g
+  const firstArgOnly = new Set(['SetColor', 'SetFilling', 'SetPointSize'])
   const labels: string[] = []
   for (const match of command.matchAll(calls)) {
     const args = readCallArgument(command, match.index + match[0].length)
     if (!args) continue
-    for (const label of topLevelParts(args)) {
+    const parts = topLevelParts(args)
+    const inspected = firstArgOnly.has(match[1]) ? parts.slice(0, 1) : parts
+    for (const label of inspected) {
       if (/^[a-z][a-zA-Z0-9_]*$/.test(label) && !/^(?:x|y|z|pi|e|true|false|[xyz]Axis)$/.test(label)) labels.push(label)
     }
   }

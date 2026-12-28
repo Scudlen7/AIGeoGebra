@@ -1,4 +1,5 @@
 import { A } from '@solidjs/router'
+import './legal.css'
 import { For, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'

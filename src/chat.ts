@@ -1,15 +1,85 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { stepCountIs, streamText, tool, type ModelMessage } from 'ai'
 import { z } from 'zod'
-import { executeCommands, listObjects } from './board'
+import * as board from './board'
+import { hasFailure, hasUndefinedValue } from './board-exec'
+import { compactChatHistory } from './agent-context'
 import { authToken } from './pb'
 import { objectContext, systemPrompt } from './prompt'
 import { assistantText, toolMarkupStart } from './assistant-text'
 import type { PersonalConnection } from './providers'
-import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, LlmStatus, TurnActivity } from './types'
+import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, TurnActivity } from './types'
+
+export { hasFailure }
 
 const MAX_STORED_REASONING = 16_000
 const MATH_TEMPERATURE = 0.2
+const MAX_APPLY_CALLS = 5
+const MAX_INSPECT_CALLS = 8
+const MAX_DELETE_CALLS = 5
+const MAX_VIEW_CALLS = 6
+const MAX_UNDO_CALLS = 5
+const MAX_UNDO_SNAPSHOTS = 5
+const MAX_AUDIT_CREATED = 16
+const MAX_AGENT_STEPS = 8
+
+type UndoSnapshot = { xml: string; summary: string; hadFailure: boolean }
+
+function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
+  const failedCount = report.results.filter(item => item.status === 'failed').length
+  if (rolledBack) {
+    return { createdCount: 0, created: [] as Array<{ name: string; value: string | null }>, failedCount, undefinedCount: 0, rolledBack: true }
+  }
+  const objectByName = new Map(report.objects.map(obj => [obj.name, obj]))
+  const seen = new Set<string>()
+  const createdAll: Array<{ name: string; value: string | null }> = []
+  let undefinedCount = 0
+  for (const item of report.results) {
+    if (item.status !== 'ok') continue
+    if (item.labels.length === 0 && hasUndefinedValue(item.value)) {
+      undefinedCount += 1
+      continue
+    }
+    for (const label of item.labels) {
+      if (seen.has(label)) continue
+      seen.add(label)
+      const value = objectByName.get(label)?.value ?? (item.labels.length === 1 ? item.value ?? null : null)
+      if (hasUndefinedValue(value)) undefinedCount += 1
+      createdAll.push({ name: label, value })
+    }
+  }
+  return {
+    createdCount: createdAll.length,
+    created: createdAll.slice(0, MAX_AUDIT_CREATED),
+    ...(createdAll.length > MAX_AUDIT_CREATED ? { omittedCreated: createdAll.length - MAX_AUDIT_CREATED } : {}),
+    failedCount,
+    undefinedCount,
+    rolledBack: false,
+  }
+}
+
+function toolStartLabel(toolName: string | undefined, calls: number, mode: CalculatorMode) {
+  if (toolName === 'inspectBoard') return '正在查看画板对象与视图…'
+  if (toolName === 'deleteObjects') return '正在准备清理指定对象…'
+  if (toolName === 'setBoardView') return '正在准备调整画板视图…'
+  if (toolName === 'undoLastBatch') return '正在准备回滚上一步作图…'
+  const actionLabel = mode === 'scientific' || mode === 'cas' ? '计算命令' : '作图命令'
+  return `正在生成第 ${calls + 1} 步${actionLabel}…`
+}
+
+function normalizeBatchFingerprint(commands: string[]) {
+  return commands
+    .map(command =>
+      command
+        .replace(/（/g, '(')
+        .replace(/）/g, ')')
+        .replace(/，/g, ',')
+        .replace(/：/g, ':')
+        .replace(/\s+/g, '')
+        .toLowerCase(),
+    )
+    .join('\n')
+}
 
 function isThinkingToggleModel(modelId: string) {
   return /(?:deepseek-(?:flash|reasoner|v\d)|ecnu-(?:max|plus))/i.test(modelId)
@@ -30,12 +100,6 @@ function trimReasoning(text: string) {
   const clean = text.trim()
   if (clean.length <= MAX_STORED_REASONING) return clean
   return clean.slice(0, MAX_STORED_REASONING) + '\n\n…（思考过程较长，已截断保存）'
-}
-
-export async function fetchLlmStatus(): Promise<LlmStatus> {
-  const response = await fetch('/api/status')
-  if (!response.ok) return { configured: false, model: '' }
-  return response.json() as Promise<LlmStatus>
 }
 
 export async function runTurn(options: {
@@ -74,7 +138,8 @@ export async function runTurn(options: {
       }).chatModel(modelId)
   options.signal.throwIfAborted()
 
-  let messages: ModelMessage[] = options.messages.map(message => {
+  const compacted = compactChatHistory(options.messages)
+  let messages: ModelMessage[] = compacted.turns.map(message => {
     if (message.role === 'assistant') return { role: 'assistant', content: assistantText(message.content) }
     const images = message.images?.length ? message.images : message.image ? [message.image] : []
     return {
@@ -86,14 +151,29 @@ export async function runTurn(options: {
   })
   const startedAt = Date.now()
   let calls = 0
+  let inspectCalls = 0
+  let deleteCalls = 0
+  let viewCalls = 0
+  let undoCalls = 0
+  let boardRevision = 0
+  const undoStack: UndoSnapshot[] = []
+  const failedBatches = new Map<string, string>()
+  const isGraphicsMode = options.mode === 'geometry' || options.mode === '3d' || options.mode === 'graphing'
   let toolError = ''
   let latestReport: ConstructionReport | undefined
   let reasoning = ''
   const steps: string[] = []
+  if (compacted.compacted) {
+    steps.push(
+      compacted.droppedCount > 0
+        ? `上下文压缩：已精简历史附件并省略 ${compacted.droppedCount} 条较早对话`
+        : '上下文压缩：已精简较早历史附件正文',
+    )
+  }
   const emitActivity = (phase: TurnActivity['phase'], label: string) => {
     options.onActivity?.({ phase, label, steps: [...steps] })
   }
-  const recent = options.messages.slice(-3).reverse().map(message => message.content)
+  const recent = compacted.turns.slice(-3).reverse().map(message => message.content)
   if (options.previousResults) recent.push(...options.previousResults.map(item => item.command).reverse())
   emitActivity('thinking', thinking ? '正在深度思考…' : '正在分析题目…')
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -111,12 +191,12 @@ export async function runTurn(options: {
             ? { anthropic: { thinking: { type: 'disabled' } } }
             : undefined
         : undefined,
-      system: systemPrompt(options.mode, listObjects(), options.angleUnit ?? 'degree', recent),
+      system: systemPrompt(options.mode, board.listObjects(), options.angleUnit ?? 'degree', recent),
       messages,
       abortSignal: options.signal,
       headers: token ? { 'X-PB-Token': token } : undefined,
       maxRetries: 1,
-      stopWhen: stepCountIs(6),
+      stopWhen: stepCountIs(MAX_AGENT_STEPS),
       // Let the model clarify contradictory requirements, or correct a valid but wrong drawing.
       toolChoice: 'auto',
       tools: {
@@ -138,32 +218,238 @@ export async function runTurn(options: {
           }),
           execute: async ({ commands }) => {
             options.signal.throwIfAborted()
-            if (++calls > 5) throw new Error('本轮作图调整次数已达上限，请检查画板后补充要求。')
+            if (++calls > MAX_APPLY_CALLS) throw new Error('本轮作图调整次数已达上限，请检查画板后补充要求。')
+            const fingerprint = `${boardRevision}::${normalizeBatchFingerprint(commands)}`
+            const previousError = failedBatches.get(fingerprint)
+            if (previousError !== undefined) {
+              steps.push(`第 ${calls} 步：拦截重复失败批次（${commands.length} 条命令），改为修正方案`)
+              emitActivity('retrying', '已拦截重复失败命令，正在调整修正方案…')
+              return {
+                intercepted: true,
+                status: 'intercepted',
+                error: '检测到重复提交与上次失败相同的命令批次（画板状态未变化），已拦截本次执行。请先修正出错命令，或调用 inspectBoard 查看画板当前对象。',
+                previousError,
+                hint: '请勿重复执行刚才失败的相同命令；修正语法或标签冲突后再试，或先 inspectBoard 核对已有对象。',
+                ...objectContext(board.listObjects(), recent),
+              }
+            }
             const actionLabel = options.mode === 'scientific' || options.mode === 'cas' ? '计算' : '作图'
             emitActivity('tool', `正在执行第 ${calls} 步${actionLabel}（${commands.length} 条命令）…`)
-            const report = executeCommands(commands, options.mode, {
+            let beforeXml: string | null = null
+            if (typeof board.restoreBoard === 'function') {
+              try {
+                beforeXml = board.captureBoard?.() || null
+              } catch {
+                beforeXml = null
+              }
+            }
+            const report = board.executeCommands(commands, options.mode, {
               angleUnit: options.angleUnit,
               enforceAngle: true,
             })
-            options.onReport(report)
-            latestReport = report
+            const hasCascadeDeletion = Boolean(report.warnings?.some(w => /意外消失|级联删除/.test(w)))
+            let rolledBack = false
+            let rollbackFailed = false
+            let effectiveReport = report
+            if (hasCascadeDeletion && beforeXml && typeof board.restoreBoard === 'function') {
+              try {
+                board.restoreBoard(beforeXml)
+                rolledBack = true
+                effectiveReport = { ...report, objects: board.listObjects() }
+              } catch {
+                rollbackFailed = true
+              }
+            }
+            options.onReport(effectiveReport)
+            latestReport = effectiveReport
             toolError = ''
+            const okCount = effectiveReport.results.filter(item => item.status === 'ok').length
+            const failedIndex = effectiveReport.results.findIndex(item => item.status === 'failed')
+            const failedCount = effectiveReport.results.filter(item => item.status === 'failed').length
+            const warningCount = effectiveReport.warnings?.length ?? 0
+            const audit = buildBatchAudit(effectiveReport, rolledBack)
+            if (rolledBack) {
+              failedBatches.set(fingerprint, '该批次触发了标签冲突与级联删除，已自动回滚')
+              steps.push('自动回滚：检测到标签冲突触发级联删除，已恢复执行前画板快照')
+              emitActivity('retrying', '检测到级联删除，已自动回滚画板快照，正在重命名修正…')
+              return {
+                ...effectiveReport,
+                rolledBack: true,
+                audit,
+                hint: '检测到标签冲突导致原有对象被级联删除，本批次已原子回滚至执行前画板快照（原有对象已完整保留）。请将冲突对象改名（如 c 改为 c1 或 circ）后重新提交本批次，无需重建原有对象。',
+                ...objectContext(effectiveReport.objects, recent),
+              }
+            }
             recent.unshift(...commands.slice().reverse())
-            const failedCount = report.results.filter(item => item.status === 'failed').length
-            const warningCount = report.warnings?.length ?? 0
-            if (failedCount > 0) {
+            if (okCount > 0) {
+              if (beforeXml) {
+                if (undoStack.length >= MAX_UNDO_SNAPSHOTS) undoStack.shift()
+                undoStack.push({
+                  xml: beforeXml,
+                  summary: `第 ${calls} 步（${commands.length} 条命令）`,
+                  hadFailure: failedCount > 0,
+                })
+              }
+              boardRevision += 1
+            }
+            const recovery = failedIndex >= 0
+              ? {
+                  failedIndex,
+                  failedCommand: effectiveReport.results[failedIndex].command,
+                  error: effectiveReport.results[failedIndex].error,
+                  remainingCommands: effectiveReport.results
+                    .slice(failedIndex)
+                    .map(item => item.command),
+                }
+              : undefined
+            if (recovery) {
+              failedBatches.set(`${boardRevision}::${normalizeBatchFingerprint(commands)}`, recovery.error || '命令执行失败')
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，${failedCount} 条失败，准备自动修正`)
               emitActivity('retrying', `第 ${calls} 步有 ${failedCount} 条命令失败，正在自动修正…`)
+            } else if (rollbackFailed) {
+              steps.push(`第 ${calls} 步：检测到级联删除，自动回滚失败，请核对画板`)
+              emitActivity('retrying', '检测到级联删除但快照回滚失败，正在核对修正…')
             } else if (warningCount > 0) {
-              steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，检测到 ${warningCount} 处未定义结果，正在核对`)
-              emitActivity('retrying', `检测到 ${warningCount} 处未定义结果，正在核对修正…`)
+              steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，检测到 ${warningCount} 处异常（未定义或覆盖/消失），正在核对`)
+              emitActivity('retrying', `检测到 ${warningCount} 处异常结果，正在核对修正…`)
             } else {
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令（全部成功）`)
               emitActivity('thinking', `第 ${calls} 步${actionLabel}完成，正在核对并整理过程…`)
             }
-            return { ...report, ...objectContext(report.objects, recent) }
+            return {
+              ...effectiveReport,
+              audit,
+              ...(recovery ? { recovery } : {}),
+              ...(rollbackFailed ? { rolledBack: false } : {}),
+              ...objectContext(effectiveReport.objects, recent),
+            }
           },
         }),
+        inspectBoard: tool({
+          description: '只读查看当前画板/计算器的对象列表、定义、当前值及可选二维视图范围。不会修改画板。用于核对几何条件或排查标签冲突。',
+          inputSchema: z.object({
+            names: z.array(z.string().min(1)).max(40).optional().describe('可选：只查看指定名称的对象'),
+            type: z.string().min(1).optional().describe('可选：按对象类型筛选，如 point、segment、circle、polygon、function'),
+            includeView: z.boolean().optional().describe('可选：是否同时读取当前二维视图范围'),
+          }),
+          execute: async ({ names, type, includeView }) => {
+            options.signal.throwIfAborted()
+            if (++inspectCalls > MAX_INSPECT_CALLS) {
+              return { error: '本轮查看画板次数已达上限，请直接基于已有信息完成核对与作答。' }
+            }
+            emitActivity('tool', '正在只读查看画板对象与视图…')
+            const all = board.listObjects()
+            const nameFilter = names?.length ? new Set(names) : null
+            const typeFilter = type?.trim().toLowerCase() || ''
+            const filtered = all.filter(item => {
+              if (nameFilter && !nameFilter.has(item.name)) return false
+              if (typeFilter && item.type.toLowerCase() !== typeFilter) return false
+              return true
+            })
+            steps.push(`查看画板：共 ${all.length} 个对象，匹配 ${filtered.length} 个`)
+            const view = includeView && isGraphicsMode ? board.getBoardView?.() ?? null : undefined
+            return {
+              total: all.length,
+              matched: filtered.length,
+              ...objectContext(filtered, recent),
+              ...(includeView ? { view } : {}),
+            }
+          },
+        }),
+        deleteObjects: tool({
+          description: '按名称删除画板中的指定对象。仅用于清理本轮误建或用户明确要求删除的对象，勿擅自删除原有图形。',
+          inputSchema: z.object({
+            names: z.array(z.string().min(1)).min(1).max(20).describe('要删除的对象名称列表'),
+          }),
+          execute: async ({ names }) => {
+            options.signal.throwIfAborted()
+            if (++deleteCalls > MAX_DELETE_CALLS) {
+              return { deleted: [], missing: names, error: '本轮删除操作次数已达上限，请检查画板后补充要求。' }
+            }
+            emitActivity('tool', `正在清理指定对象（${names.length} 个）…`)
+            if (!board.deleteObjects) {
+              steps.push(`清理对象：当前环境不支持删除（${names.join('、')}）`)
+              return { deleted: [], missing: names, warning: '当前画板环境不支持删除对象操作。', ...objectContext(board.listObjects(), recent) }
+            }
+            const { deleted, missing } = board.deleteObjects(names)
+            if (deleted.length > 0) boardRevision += 1
+            steps.push(deleted.length ? `清理对象：已删除 ${deleted.join('、')}` : `清理对象：未找到 ${missing.join('、')}`)
+            return { deleted, missing, ...objectContext(board.listObjects(), recent) }
+          },
+        }),
+        ...(isGraphicsMode
+          ? {
+              setBoardView: tool({
+                description: '调整图形计算器视图：action="fit" 自动缩放居中显示全部对象；action="bounds" 设置二维坐标范围（平面几何与函数绘图支持）。',
+                inputSchema: z.object({
+                  action: z.enum(['fit', 'bounds']).describe('视图动作：fit 自动居中全部对象，bounds 设置二维坐标范围'),
+                  xMin: z.number().finite().optional().describe('bounds 模式下的横轴最小值'),
+                  xMax: z.number().finite().optional().describe('bounds 模式下的横轴最大值'),
+                  yMin: z.number().finite().optional().describe('bounds 模式下的纵轴最小值'),
+                  yMax: z.number().finite().optional().describe('bounds 模式下的纵轴最大值'),
+                }),
+                execute: async ({ action, xMin, xMax, yMin, yMax }) => {
+                  options.signal.throwIfAborted()
+                  if (++viewCalls > MAX_VIEW_CALLS) {
+                    return { status: 'limited', error: '本轮调整视图次数已达上限。' }
+                  }
+                  if (action === 'fit') {
+                    emitActivity('tool', '正在自动居中画板视图…')
+                    board.fitBoard?.()
+                    steps.push('调整视图：自动居中显示全部对象')
+                    return { status: 'ok', action: 'fit', view: board.getBoardView?.() ?? null }
+                  }
+                  if (
+                    xMin === undefined || xMax === undefined || yMin === undefined || yMax === undefined ||
+                    !Number.isFinite(xMin) || !Number.isFinite(xMax) || !Number.isFinite(yMin) || !Number.isFinite(yMax) ||
+                    xMin >= xMax || yMin >= yMax
+                  ) {
+                    return { status: 'failed', error: 'bounds 模式需要提供满足 xMin < xMax 且 yMin < yMax 的有限数值。' }
+                  }
+                  emitActivity('tool', '正在设置画板坐标范围…')
+                  const applied = board.setBoardView?.({ xMin, xMax, yMin, yMax }) ?? false
+                  steps.push(applied ? `调整视图：x∈[${xMin},${xMax}], y∈[${yMin},${yMax}]` : '调整视图：当前模式不支持二维 bounds，请改用 fit')
+                  return { status: applied ? 'ok' : 'unsupported', action: 'bounds', view: board.getBoardView?.() ?? null }
+                },
+              }),
+              undoLastBatch: tool({
+                description: '将画板回滚至本轮上一步 applyCommands 执行前的 XML 快照。仅用于撤销误操作或难以局部修复的批次。',
+                inputSchema: z.object({}),
+                execute: async () => {
+                  options.signal.throwIfAborted()
+                  if (++undoCalls > MAX_UNDO_CALLS) {
+                    return { undone: false, reason: '本轮回滚次数已达上限，请检查画板后补充要求。' }
+                  }
+                  if (typeof board.restoreBoard !== 'function') {
+                    return { undone: false, reason: '当前画板环境不支持快照回滚。' }
+                  }
+                  const snap = undoStack.at(-1)
+                  if (!snap) {
+                    return { undone: false, reason: '当前没有可撤销的画板快照。' }
+                  }
+                  emitActivity('tool', '正在回滚至上一步执行前的画板快照…')
+                  try {
+                    board.restoreBoard(snap.xml)
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : '快照恢复异常'
+                    steps.push(`撤销上一步失败：${message}`)
+                    return { undone: false, reason: `画板快照恢复失败：${message}` }
+                  }
+                  undoStack.pop()
+                  boardRevision += 1
+                  if (snap.hadFailure || hasFailure(latestReport ?? null)) latestReport = undefined
+                  steps.push('撤销上一步：已回滚至执行前画板快照')
+                  emitActivity('thinking', '已回滚至上一步快照，正在核对并重新规划…')
+                  return {
+                    undone: true,
+                    restoredFrom: snap.summary,
+                    remainingSnapshots: undoStack.length,
+                    ...objectContext(board.listObjects(), recent),
+                  }
+                },
+              }),
+            }
+          : {}),
       },
     })
 
@@ -182,8 +468,7 @@ export async function runTurn(options: {
         options.onReasoning?.(reasoning)
         emitActivity('thinking', calls > 0 ? '正在深度核对结果…' : '正在深度思考…')
       } else if (part.type === 'tool-input-start') {
-        const actionLabel = options.mode === 'scientific' || options.mode === 'cas' ? '计算命令' : '作图命令'
-        emitActivity('tool', `正在生成第 ${calls + 1} 步${actionLabel}…`)
+        emitActivity('tool', toolStartLabel(part.toolName, calls, options.mode))
       } else if (part.type === 'text-delta') {
         text += part.text
         invalidText ||= toolMarkupStart(text) >= 0
@@ -223,7 +508,7 @@ export async function runTurn(options: {
       finish()
       return `${finalText}\n\n部分命令未成功，作图尚未完成，请查看命令记录。`.trim()
     }
-    if (!finalText && calls) {
+    if (!finalText && (calls || deleteCalls || viewCalls || undoCalls)) {
       finish()
       return '已执行部分作图步骤，请检查画板和命令记录；本轮未收到最终说明。'
     }
@@ -232,8 +517,4 @@ export async function runTurn(options: {
     return finalText
   }
   return ''
-}
-
-export function hasFailure(report: ConstructionReport | null) {
-  return report?.results.some((item: CommandResult) => item.status === 'failed') ?? false
 }

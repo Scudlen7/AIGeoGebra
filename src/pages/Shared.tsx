@@ -1,4 +1,5 @@
 import { A, useParams } from '@solidjs/router'
+import './shared.css'
 import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { fromSessionRecord, sessionTime, type CloudSession } from '../api'
 import { mountBoard, resizeBoard, restoreBoard, restoreCommands, unmountBoard } from '../board'
@@ -51,6 +52,8 @@ function Drawing(props: { data: CloudSession }) {
 export function Shared() {
   const params = useParams()
   const [copied, setCopied] = createSignal(false)
+  let copyTimer: number | undefined
+  onCleanup(() => window.clearTimeout(copyTimer))
   const [data] = createResource(() => params.token, async token => {
     const record = await pb.send('/api/share/' + encodeURIComponent(token), { method: 'GET', cache: 'no-store' })
     return { session: fromSessionRecord(record), updated: String(record.updated || '') }
@@ -61,7 +64,8 @@ export function Shared() {
       await navigator.clipboard.writeText(location.href)
       setCopied(true)
       toast('已复制分享链接', 'success')
-      window.setTimeout(() => setCopied(false), 1800)
+      window.clearTimeout(copyTimer)
+      copyTimer = window.setTimeout(() => setCopied(false), 1800)
     } catch {
       toast('请复制浏览器地址栏中的链接', 'info')
     }

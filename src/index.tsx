@@ -3,31 +3,35 @@ import { Navigate, Route, Router, useLocation, useNavigate, useSearchParams } fr
 import { Show, Suspense, createMemo, createSignal, lazy, type ParentProps } from 'solid-js'
 import { render } from 'solid-js/web'
 import { finishDeletes, Toasts } from './Toast'
-import { Forgot } from './pages/Forgot'
-import { Help } from './pages/Help'
-import { Home } from './pages/Home'
-import { Privacy, Terms } from './pages/Legal'
-import { Login } from './pages/Login'
-import { Dashboard } from './pages/Dashboard'
-import { Register } from './pages/Register'
-import { Settings, SettingsIndex } from './pages/Settings'
-import { DataSettings } from './pages/settings/Data'
-import { ModelSettings } from './pages/settings/Models'
-import { SecuritySettings } from './pages/settings/Security'
-import { NotFound } from './pages/NotFound'
 import { authSessionEnd, authUser, initPb, loggedIn } from './pb'
 import { isCalculatorMode } from './modes'
 import { modeStorageKey } from './session'
 import { draftWorkspacePath, safeRedirect, workspacePath } from './api'
 import './styles.css'
-import './pages/home.css'
-import './workspace.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('缺少根节点')
 const mount: HTMLElement = root
+
+const Home = lazy(() => import('./pages/Home').then(({ Home }) => ({ default: Home })))
+const Dashboard = lazy(() => import('./pages/Dashboard').then(({ Dashboard }) => ({ default: Dashboard })))
+const Help = lazy(() => import('./pages/Help').then(({ Help }) => ({ default: Help })))
+const Privacy = lazy(() => import('./pages/Legal').then(({ Privacy }) => ({ default: Privacy })))
+const Terms = lazy(() => import('./pages/Legal').then(({ Terms }) => ({ default: Terms })))
+const Login = lazy(() => import('./pages/Login').then(({ Login }) => ({ default: Login })))
+const Register = lazy(() => import('./pages/Register').then(({ Register }) => ({ default: Register })))
+const Forgot = lazy(() => import('./pages/Forgot').then(({ Forgot }) => ({ default: Forgot })))
+const Settings = lazy(() => import('./pages/Settings').then(({ Settings }) => ({ default: Settings })))
+const SettingsIndex = lazy(() => import('./pages/Settings').then(({ SettingsIndex }) => ({ default: SettingsIndex })))
+const DataSettings = lazy(() => import('./pages/settings/Data').then(({ DataSettings }) => ({ default: DataSettings })))
+const ModelSettings = lazy(() => import('./pages/settings/Models').then(({ ModelSettings }) => ({ default: ModelSettings })))
+const SecuritySettings = lazy(() => import('./pages/settings/Security').then(({ SecuritySettings }) => ({ default: SecuritySettings })))
+const NotFound = lazy(() => import('./pages/NotFound').then(({ NotFound }) => ({ default: NotFound })))
 const Shared = lazy(() => import('./pages/Shared').then(({ Shared }) => ({ default: Shared })))
-const App = lazy(() => import('./App').then(({ App }) => ({ default: App })))
+const App = lazy(async () => {
+  const [, mod] = await Promise.all([import('./workspace.css'), import('./App')])
+  return { default: mod.App }
+})
 
 const [configState, setConfigState] = createSignal<'loading' | 'ready' | 'error'>('loading')
 
@@ -146,16 +150,18 @@ async function loadConfig() {
   }
 }
 
+const PageFallback = () => <main class="page" role="status">正在加载…</main>
+
 function boot() {
   try {
     if (localStorage.getItem('aiggb.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
   } catch { /* The default theme works without storage. */ }
   render(
     () => (
-      <><Toasts /><Router>
+      <><Toasts /><Router root={(props: ParentProps) => <Suspense fallback={<PageFallback />}>{props.children}</Suspense>}>
         <Route path="/" component={Home} />
         <Route path="/help" component={Help} />
-        <Route path="/share/:token" component={() => <AccountService><Suspense><Shared /></Suspense></AccountService>} />
+        <Route path="/share/:token" component={() => <AccountService><Suspense fallback={<PageFallback />}><Shared /></Suspense></AccountService>} />
         <Route path="/try" component={Trial} />
         <Route path="/workspace" component={Workspace} />
         <Route path="/login" component={() => <AuthPage><Login /></AuthPage>} />

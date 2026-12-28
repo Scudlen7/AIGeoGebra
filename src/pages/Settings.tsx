@@ -1,4 +1,5 @@
 import { A, Navigate, useLocation } from '@solidjs/router'
+import './settings.css'
 import { For, Show, createSignal, onCleanup, onMount, type ParentProps } from 'solid-js'
 import { AccountBar } from '../AccountBar'
 import { Icon } from '../Icon'
