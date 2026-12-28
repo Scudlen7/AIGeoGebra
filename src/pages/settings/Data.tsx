@@ -1,7 +1,7 @@
 import { useNavigate } from '@solidjs/router'
 import { Show, createSignal } from 'solid-js'
 import { downloadJson, readableError, sessionExport } from '../../api'
-import { createConfirmation } from '../../confirmation'
+import { createConfirmation, dialogTrigger } from '../../confirmation'
 import { authUser, pb } from '../../pb'
 import { clearLocalAiggbCache } from '../../session'
 
@@ -68,23 +68,23 @@ export function DataSettings() {
       </div>
       <div class="settings-row">
         <div><h2 class="settings-row-title">本机缓存</h2><p>清理这个浏览器保存的草稿与偏好。云端会话和登录状态会保留。</p></div>
-        <button class="btn ghost" type="button" onClick={() => confirmation.ask({
+        <button class="btn ghost" type="button" aria-haspopup="dialog" onClick={dialogTrigger(() => confirmation.ask({
           title: '清空本机缓存？',
           description: '此浏览器上的草稿、待同步副本、缓存和界面偏好将被清除。云端会话与登录状态会保留。',
           action: '确认清空',
           onConfirm: clearCache,
-        })}>清空本机缓存</button>
+        }))}>清空本机缓存</button>
       </div>
       <div class="settings-danger">
         <h2>危险操作</h2>
         <div class="settings-row">
           <div><h3 class="settings-row-title">永久删除账号</h3><p>删除后，你的云端会话、用量记录和个人供应商配置会永久移除。</p></div>
-          <button class="btn danger" type="button" disabled={deleting()} onClick={() => confirmation.ask({
+          <button class="btn danger" type="button" disabled={deleting()} aria-haspopup="dialog" onClick={dialogTrigger(() => confirmation.ask({
             title: '永久删除账号？',
             description: '删除账号会永久移除你的云端会话和用量记录，以及个人供应商配置和 API Key。此操作无法撤销。',
             action: '确认删除账号',
             onConfirm: deleteAccount,
-          })}>{deleting() ? '删除中…' : '删除账号'}</button>
+          }))}>{deleting() ? '删除中…' : '删除账号'}</button>
         </div>
       </div>
       {confirmation.dialog}

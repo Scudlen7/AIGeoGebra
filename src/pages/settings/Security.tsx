@@ -1,4 +1,5 @@
 import { Show, createSignal, onCleanup } from 'solid-js'
+import { AccountAvatar } from '../../AccountBar'
 import { createCodeCooldown } from '../../AuthField'
 import { postAuth, readableError, retryAfterOf } from '../../api'
 import { authUser, endSessionAfterEmailChange, pb, signInWithPassword } from '../../pb'
@@ -141,7 +142,7 @@ export function SecuritySettings() {
         <h2 id="settings-profile-title">个人资料</h2>
         <div class="settings-row">
           <div class="settings-profile">
-            <span class="avatar" aria-hidden="true">{[...String(authUser()?.name || '账')][0]}</span>
+            <AccountAvatar />
             <div><h3 class="settings-row-title">昵称</h3><p>{String(authUser()?.name || '尚未设置')}</p></div>
           </div>
           <button class="btn ghost" type="button" aria-expanded={editing() === 'name'} disabled={busy()} onClick={() => edit(editing() === 'name' ? null : 'name')}>编辑昵称</button>

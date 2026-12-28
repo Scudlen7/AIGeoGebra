@@ -1,5 +1,13 @@
 import { createSignal, createUniqueId } from 'solid-js'
 
+export function dialogTrigger(open: () => void) {
+  return (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+    // WebKit doesn't focus clicked buttons before showModal captures the return target.
+    event.currentTarget.focus({ preventScroll: true })
+    open()
+  }
+}
+
 type Confirmation = {
   title: string
   description: string

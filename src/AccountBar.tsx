@@ -2,11 +2,22 @@ import { A, useLocation, useNavigate } from '@solidjs/router'
 import { Show, createEffect, createSignal, onCleanup, onMount, type ParentProps } from 'solid-js'
 import { Brand, SiteFooter, ThemeButton, dark, toggleTheme } from './Brand'
 import { CommandPalette, openCommandPalette } from './CommandPalette'
+import { dialogTrigger } from './confirmation'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { SessionSidebar } from './SessionSidebar'
 import { authUser, loggedIn, pb } from './pb'
 import type { CalculatorMode } from './types'
+
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined
+
+export function AccountAvatar() {
+  const initial = () => {
+    const name = String(authUser()?.name || '').trim() || (loggedIn() ? '用户' : '访客')
+    return graphemes?.segment(name).containing(0)?.segment ?? [...name][0]
+  }
+  return <span class="avatar" aria-hidden="true">{initial()}</span>
+}
 
 function sidebarStartsCollapsed() {
   try {
@@ -105,7 +116,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
         <div class="sidebar-bottom">
           <div class="rule" />
           <A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录以保存云端会话'}>
-            <span class="avatar">{String(authUser()?.name || '访').slice(0, 1)}</span>
+            <AccountAvatar />
             <span class="profile-meta">{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录以保存云端会话'}</small></span>
           </A>
           <div class="legal-links">
@@ -156,7 +167,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
           <Icon name="sidebar" />
         </button>
       </Show>
-      <button ref={trigger} class="icon-btn mobile-menu" type="button" aria-controls="mobile-sidebar" aria-expanded={drawerOpen()} aria-label="打开导航" onClick={openDrawer}>
+      <button ref={trigger} class="icon-btn mobile-menu" type="button" aria-haspopup="dialog" aria-controls="mobile-sidebar" aria-expanded={drawerOpen()} aria-label="打开导航" onClick={dialogTrigger(openDrawer)}>
         <Icon name="list" />
       </button>
       <Show when={workspace()} fallback={
@@ -196,7 +207,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       }>
         <MenuButton class="user-menu" label={String(authUser()?.name || '用户')} trigger={
           <>
-            <span class="avatar" aria-hidden="true">{String(authUser()?.name || '用户').slice(0, 1)}</span>
+            <AccountAvatar />
             <span class="user-name">{String(authUser()?.name || '用户')}</span>
             <Icon name="caret-down" />
           </>

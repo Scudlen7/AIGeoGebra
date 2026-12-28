@@ -3,7 +3,7 @@ import './dashboard.css'
 import { deferDelete, pendingDelete, toast } from '../Toast'
 import { createEffect, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
 import { SitePage } from '../AccountBar'
-import { createConfirmation } from '../confirmation'
+import { createConfirmation, dialogTrigger } from '../confirmation'
 import { Icon } from '../Icon'
 import { Share } from '../Share'
 import { sessionVersion, sessionsChanged, sessionTime, sessionTags, topics, draftWorkspacePath, downloadJson, fetchSummary, prepareQuestion, readableError, sessionExport, workspacePath, type UsageSummary } from '../api'
@@ -306,7 +306,7 @@ export function Dashboard() {
                 </button>
               </Show>
             </div>
-            <button class="btn" type="button" aria-haspopup="dialog" onClick={showCreateDialog}>
+            <button class="btn" type="button" aria-haspopup="dialog" onClick={dialogTrigger(showCreateDialog)}>
               <Icon name="plus" />新建会话
             </button>
           </header>
@@ -473,18 +473,18 @@ export function Dashboard() {
                               <button class="btn ghost" type="button" disabled={updating()} onClick={() => { setDraftName(item.name || ''); setEditing(true) }}>
                                 <Icon name="pencil" />重命名
                               </button>
-                              <button class="btn ghost" type="button" disabled={updating()} onClick={() => setSharingId(item.id)}>
+                              <button class="btn ghost" type="button" disabled={updating()} aria-haspopup="dialog" onClick={dialogTrigger(() => setSharingId(item.id))}>
                                 <Icon name="share" />分享
                               </button>
                               <button class="btn ghost" type="button" disabled={updating()} onClick={() => void exportSession(item)}>
                                 <Icon name="download" />{updating() ? '处理中…' : '导出'}
                               </button>
-                              <button class="btn ghost dashboard-delete" type="button" disabled={updating()} onClick={() => deletion.ask({
+                              <button class="btn ghost dashboard-delete" type="button" disabled={updating()} aria-haspopup="dialog" onClick={dialogTrigger(() => deletion.ask({
                                 title: '删除云端会话？',
                                 description: `删除「${title()}」后，5 秒内可以撤销。`,
                                 action: '确认删除',
                                 onConfirm: () => { deferDelete(item.id, item.mode); showPage(currentPage()) },
-                              })}>
+                              }))}>
                                 <Icon name="trash" />删除
                               </button>
                             </div>

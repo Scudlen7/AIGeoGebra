@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js'
 import { AccountBar } from './AccountBar'
+import { dialogTrigger } from './confirmation'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { modeDefinition, modeList } from './modes'
@@ -38,10 +39,10 @@ export function WorkspaceHeader(props: {
     </Show>
   </>
   const shareButton = () => (
-    <button type="button" class="btn ghost share-trigger" aria-label="分享" title="分享" onClick={() => {
+    <button type="button" class="btn ghost share-trigger" aria-label="分享" title="分享" aria-haspopup={props.sessionId ? 'dialog' : undefined} onClick={dialogTrigger(() => {
       if (props.sessionId) props.onShare()
       else toast('请先登录并发送第一条消息，保存会话后即可分享')
-    }}><Icon name="share" /><span>分享</span></button>
+    })}><Icon name="share" /><span>分享</span></button>
   )
 
   return (

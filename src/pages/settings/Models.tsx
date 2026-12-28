@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, onMount } from 'solid-js'
 import { fetchGateway, fetchModels, fetchSummary, readableError, testModel, type GatewayModel, type PublicModel, type UsageSummary } from '../../api'
-import { createConfirmation } from '../../confirmation'
+import { createConfirmation, dialogTrigger } from '../../confirmation'
 import { ModelPicker } from '../../ModelPicker'
 import { authUser, pb } from '../../pb'
 import { fetchProviders, personalModels, preferredModel, removeProvider, testPersonalModel, type ModelProvider } from '../../providers'
@@ -159,10 +159,10 @@ export function ModelSettings() {
                       <button class="btn ghost" type="button" disabled={Boolean(removing())} aria-label={`编辑 ${provider.name}`}
                         onClick={() => setEditing({ provider })}>编辑</button>
                       <button class="btn ghost" type="button" disabled={Boolean(removing())} aria-label={`移除 ${provider.name}`}
-                        onClick={() => confirmation.ask({
+                        aria-haspopup="dialog" onClick={dialogTrigger(() => confirmation.ask({
                           title: '移除供应商？', description: '将移除「' + provider.name + '」和已保存的 API Key。',
                           action: '确认移除', onConfirm: () => void remove(provider),
-                        })}>{removing() === provider.id ? '移除中…' : '移除'}</button>
+                        }))}>{removing() === provider.id ? '移除中…' : '移除'}</button>
                     </div>
                   </li>
                 )}</For>
