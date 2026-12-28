@@ -60,10 +60,6 @@ export function getApi() {
   return api
 }
 
-export function currentAppName() {
-  return activeAppName
-}
-
 export function unmountBoard() {
   for (const stop of [...boardListeners]) stop()
   mountToken += 1

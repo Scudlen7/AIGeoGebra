@@ -1,13 +1,13 @@
 import type { ChatTurn } from './types'
 
 export const DEFAULT_HISTORY_CHAR_BUDGET = 24_000
-export const RECENT_VERBATIM_TURNS = 4
-export const MAX_HISTORICAL_ATTACHMENT_CHARS = 320
-export const MAX_HISTORICAL_TURN_CHARS = 800
+const RECENT_VERBATIM_TURNS = 4
+const MAX_HISTORICAL_ATTACHMENT_CHARS = 320
+const MAX_HISTORICAL_TURN_CHARS = 800
 
 const ATTACHMENT_BLOCK_RE = /(\[附件文件：[^\n\]]+\]\n)([\s\S]*?)(?=\n\n\[附件文件：|$)/g
 
-export type CompactHistoryResult = {
+type CompactHistoryResult = {
   turns: ChatTurn[]
   compacted: boolean
   droppedCount: number

@@ -23,7 +23,7 @@ export function ascii(value: string) {
     .replace(/：/g, ':')
 }
 
-export function normalizeMath(value: string) {
+function normalizeMath(value: string) {
   let out = ''
   let inString = false
   let escaped = false
@@ -57,7 +57,7 @@ export function assignedLabel(command: string) {
   return command.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s*[:=]/)?.[1]
 }
 
-export function diagnose(
+function diagnose(
   command: string,
   known: Set<string>,
   mode?: CalculatorMode,

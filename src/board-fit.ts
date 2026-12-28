@@ -14,7 +14,7 @@ const DEFAULT_FIT_SPAN = 8
 
 // showAllObjects samples functions across the previous view. Feeding that range
 // back into a parabola on each click makes the next view grow quadratically.
-export function drawingBounds(target: GgbApi, names: string[]) {
+function drawingBounds(target: GgbApi, names: string[]) {
   let left = Infinity
   let right = -Infinity
   let bottom = Infinity

@@ -46,11 +46,6 @@ export type ChatTurn = {
   steps?: string[]
 }
 
-export type LlmStatus = {
-  configured: boolean
-  model: string
-}
-
 export type CalculatorMode = 'geometry' | '3d' | 'probability' | 'scientific' | 'graphing' | 'cas'
 
 export type AngleUnit = 'degree' | 'radian'

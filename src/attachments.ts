@@ -1,9 +1,9 @@
 export const MAX_ATTACHMENTS = 6
 export const MAX_IMAGES = 6
 export const MAX_TEXT_CHARS = 30_000
-export const MAX_IMAGE_DATA_URL_LENGTH = 1600023
-export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
-export const MAX_PDF_FILE_BYTES = 15 * 1024 * 1024
+const MAX_IMAGE_DATA_URL_LENGTH = 1600023
+const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
+const MAX_PDF_FILE_BYTES = 15 * 1024 * 1024
 
 export const ACCEPTED_FILES = 'image/png,image/jpeg,image/webp,.pdf,.txt,.md,.csv,.json,.tex'
 

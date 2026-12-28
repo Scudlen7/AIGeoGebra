@@ -2,12 +2,15 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { stepCountIs, streamText, tool, type ModelMessage } from 'ai'
 import { z } from 'zod'
 import * as board from './board'
+import { hasFailure, hasUndefinedValue } from './board-exec'
 import { compactChatHistory } from './agent-context'
 import { authToken } from './pb'
 import { objectContext, systemPrompt } from './prompt'
 import { assistantText, toolMarkupStart } from './assistant-text'
 import type { PersonalConnection } from './providers'
-import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, LlmStatus, TurnActivity } from './types'
+import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, TurnActivity } from './types'
+
+export { hasFailure }
 
 const MAX_STORED_REASONING = 16_000
 const MATH_TEMPERATURE = 0.2
@@ -22,11 +25,6 @@ const MAX_AGENT_STEPS = 8
 
 type UndoSnapshot = { xml: string; summary: string; hadFailure: boolean }
 
-function isUndefinedValue(value: string | null | undefined) {
-  if (!value) return false
-  return value === '?' || /(?:^|[\s(,=])\?(?:$|[\s),])/.test(value) || /\b(?:undefined|NaN)\b/i.test(value)
-}
-
 function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
   const failedCount = report.results.filter(item => item.status === 'failed').length
   if (rolledBack) {
@@ -38,7 +36,7 @@ function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
   let undefinedCount = 0
   for (const item of report.results) {
     if (item.status !== 'ok') continue
-    if (item.labels.length === 0 && isUndefinedValue(item.value)) {
+    if (item.labels.length === 0 && hasUndefinedValue(item.value)) {
       undefinedCount += 1
       continue
     }
@@ -46,7 +44,7 @@ function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
       if (seen.has(label)) continue
       seen.add(label)
       const value = objectByName.get(label)?.value ?? (item.labels.length === 1 ? item.value ?? null : null)
-      if (isUndefinedValue(value)) undefinedCount += 1
+      if (hasUndefinedValue(value)) undefinedCount += 1
       createdAll.push({ name: label, value })
     }
   }
@@ -102,12 +100,6 @@ function trimReasoning(text: string) {
   const clean = text.trim()
   if (clean.length <= MAX_STORED_REASONING) return clean
   return clean.slice(0, MAX_STORED_REASONING) + '\n\n…（思考过程较长，已截断保存）'
-}
-
-export async function fetchLlmStatus(): Promise<LlmStatus> {
-  const response = await fetch('/api/status')
-  if (!response.ok) return { configured: false, model: '' }
-  return response.json() as Promise<LlmStatus>
 }
 
 export async function runTurn(options: {
@@ -525,8 +517,4 @@ export async function runTurn(options: {
     return finalText
   }
   return ''
-}
-
-export function hasFailure(report: ConstructionReport | null) {
-  return report?.results.some((item: CommandResult) => item.status === 'failed') ?? false
 }
