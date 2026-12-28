@@ -214,7 +214,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
       timeout = window.setTimeout(() => {
         if (token !== mountToken) return finish(() => resolve())
         finish(() => reject(new Error('画板加载超时，请检查能否访问 geogebra.org')))
-      }, options.appName === 'cas' ? 60_000 : LOAD_TIMEOUT)
+      }, (options.appName === 'cas' || options.appName === '3d') ? 60_000 : LOAD_TIMEOUT)
       const hostWidth = host.clientWidth || 800
       const hostHeight = host.clientHeight || 640
       // GeoGebra sizes its landscape drawer once at 2/7 of the initial width.

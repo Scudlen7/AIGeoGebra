@@ -15,7 +15,59 @@ const MAX_APPLY_CALLS = 5
 const MAX_INSPECT_CALLS = 8
 const MAX_DELETE_CALLS = 5
 const MAX_VIEW_CALLS = 6
+const MAX_UNDO_CALLS = 5
+const MAX_UNDO_SNAPSHOTS = 5
+const MAX_AUDIT_CREATED = 16
 const MAX_AGENT_STEPS = 8
+
+type UndoSnapshot = { xml: string; summary: string; hadFailure: boolean }
+
+function isUndefinedValue(value: string | null | undefined) {
+  if (!value) return false
+  return value === '?' || /(?:^|[\s(,=])\?(?:$|[\s),])/.test(value) || /\b(?:undefined|NaN)\b/i.test(value)
+}
+
+function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
+  const failedCount = report.results.filter(item => item.status === 'failed').length
+  if (rolledBack) {
+    return { createdCount: 0, created: [] as Array<{ name: string; value: string | null }>, failedCount, undefinedCount: 0, rolledBack: true }
+  }
+  const objectByName = new Map(report.objects.map(obj => [obj.name, obj]))
+  const seen = new Set<string>()
+  const createdAll: Array<{ name: string; value: string | null }> = []
+  let undefinedCount = 0
+  for (const item of report.results) {
+    if (item.status !== 'ok') continue
+    if (item.labels.length === 0 && isUndefinedValue(item.value)) {
+      undefinedCount += 1
+      continue
+    }
+    for (const label of item.labels) {
+      if (seen.has(label)) continue
+      seen.add(label)
+      const value = objectByName.get(label)?.value ?? (item.labels.length === 1 ? item.value ?? null : null)
+      if (isUndefinedValue(value)) undefinedCount += 1
+      createdAll.push({ name: label, value })
+    }
+  }
+  return {
+    createdCount: createdAll.length,
+    created: createdAll.slice(0, MAX_AUDIT_CREATED),
+    ...(createdAll.length > MAX_AUDIT_CREATED ? { omittedCreated: createdAll.length - MAX_AUDIT_CREATED } : {}),
+    failedCount,
+    undefinedCount,
+    rolledBack: false,
+  }
+}
+
+function toolStartLabel(toolName: string | undefined, calls: number, mode: CalculatorMode) {
+  if (toolName === 'inspectBoard') return '正在查看画板对象与视图…'
+  if (toolName === 'deleteObjects') return '正在准备清理指定对象…'
+  if (toolName === 'setBoardView') return '正在准备调整画板视图…'
+  if (toolName === 'undoLastBatch') return '正在准备回滚上一步作图…'
+  const actionLabel = mode === 'scientific' || mode === 'cas' ? '计算命令' : '作图命令'
+  return `正在生成第 ${calls + 1} 步${actionLabel}…`
+}
 
 function normalizeBatchFingerprint(commands: string[]) {
   return commands
@@ -110,7 +162,9 @@ export async function runTurn(options: {
   let inspectCalls = 0
   let deleteCalls = 0
   let viewCalls = 0
+  let undoCalls = 0
   let boardRevision = 0
+  const undoStack: UndoSnapshot[] = []
   const failedBatches = new Map<string, string>()
   const isGraphicsMode = options.mode === 'geometry' || options.mode === '3d' || options.mode === 'graphing'
   let toolError = ''
@@ -189,25 +243,69 @@ export async function runTurn(options: {
             }
             const actionLabel = options.mode === 'scientific' || options.mode === 'cas' ? '计算' : '作图'
             emitActivity('tool', `正在执行第 ${calls} 步${actionLabel}（${commands.length} 条命令）…`)
+            let beforeXml: string | null = null
+            if (typeof board.restoreBoard === 'function') {
+              try {
+                beforeXml = board.captureBoard?.() || null
+              } catch {
+                beforeXml = null
+              }
+            }
             const report = board.executeCommands(commands, options.mode, {
               angleUnit: options.angleUnit,
               enforceAngle: true,
             })
-            options.onReport(report)
-            latestReport = report
+            const hasCascadeDeletion = Boolean(report.warnings?.some(w => /意外消失|级联删除/.test(w)))
+            let rolledBack = false
+            let rollbackFailed = false
+            let effectiveReport = report
+            if (hasCascadeDeletion && beforeXml && typeof board.restoreBoard === 'function') {
+              try {
+                board.restoreBoard(beforeXml)
+                rolledBack = true
+                effectiveReport = { ...report, objects: board.listObjects() }
+              } catch {
+                rollbackFailed = true
+              }
+            }
+            options.onReport(effectiveReport)
+            latestReport = effectiveReport
             toolError = ''
+            const okCount = effectiveReport.results.filter(item => item.status === 'ok').length
+            const failedIndex = effectiveReport.results.findIndex(item => item.status === 'failed')
+            const failedCount = effectiveReport.results.filter(item => item.status === 'failed').length
+            const warningCount = effectiveReport.warnings?.length ?? 0
+            const audit = buildBatchAudit(effectiveReport, rolledBack)
+            if (rolledBack) {
+              failedBatches.set(fingerprint, '该批次触发了标签冲突与级联删除，已自动回滚')
+              steps.push('自动回滚：检测到标签冲突触发级联删除，已恢复执行前画板快照')
+              emitActivity('retrying', '检测到级联删除，已自动回滚画板快照，正在重命名修正…')
+              return {
+                ...effectiveReport,
+                rolledBack: true,
+                audit,
+                hint: '检测到标签冲突导致原有对象被级联删除，本批次已原子回滚至执行前画板快照（原有对象已完整保留）。请将冲突对象改名（如 c 改为 c1 或 circ）后重新提交本批次，无需重建原有对象。',
+                ...objectContext(effectiveReport.objects, recent),
+              }
+            }
             recent.unshift(...commands.slice().reverse())
-            const okCount = report.results.filter(item => item.status === 'ok').length
-            const failedIndex = report.results.findIndex(item => item.status === 'failed')
-            const failedCount = report.results.filter(item => item.status === 'failed').length
-            const warningCount = report.warnings?.length ?? 0
-            if (okCount > 0) boardRevision += 1
+            if (okCount > 0) {
+              if (beforeXml) {
+                if (undoStack.length >= MAX_UNDO_SNAPSHOTS) undoStack.shift()
+                undoStack.push({
+                  xml: beforeXml,
+                  summary: `第 ${calls} 步（${commands.length} 条命令）`,
+                  hadFailure: failedCount > 0,
+                })
+              }
+              boardRevision += 1
+            }
             const recovery = failedIndex >= 0
               ? {
                   failedIndex,
-                  failedCommand: report.results[failedIndex].command,
-                  error: report.results[failedIndex].error,
-                  remainingCommands: report.results
+                  failedCommand: effectiveReport.results[failedIndex].command,
+                  error: effectiveReport.results[failedIndex].error,
+                  remainingCommands: effectiveReport.results
                     .slice(failedIndex)
                     .map(item => item.command),
                 }
@@ -216,6 +314,9 @@ export async function runTurn(options: {
               failedBatches.set(`${boardRevision}::${normalizeBatchFingerprint(commands)}`, recovery.error || '命令执行失败')
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，${failedCount} 条失败，准备自动修正`)
               emitActivity('retrying', `第 ${calls} 步有 ${failedCount} 条命令失败，正在自动修正…`)
+            } else if (rollbackFailed) {
+              steps.push(`第 ${calls} 步：检测到级联删除，自动回滚失败，请核对画板`)
+              emitActivity('retrying', '检测到级联删除但快照回滚失败，正在核对修正…')
             } else if (warningCount > 0) {
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，检测到 ${warningCount} 处异常（未定义或覆盖/消失），正在核对`)
               emitActivity('retrying', `检测到 ${warningCount} 处异常结果，正在核对修正…`)
@@ -223,7 +324,13 @@ export async function runTurn(options: {
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令（全部成功）`)
               emitActivity('thinking', `第 ${calls} 步${actionLabel}完成，正在核对并整理过程…`)
             }
-            return { ...report, ...(recovery ? { recovery } : {}), ...objectContext(report.objects, recent) }
+            return {
+              ...effectiveReport,
+              audit,
+              ...(recovery ? { recovery } : {}),
+              ...(rollbackFailed ? { rolledBack: false } : {}),
+              ...objectContext(effectiveReport.objects, recent),
+            }
           },
         }),
         inspectBoard: tool({
@@ -313,6 +420,42 @@ export async function runTurn(options: {
                   return { status: applied ? 'ok' : 'unsupported', action: 'bounds', view: board.getBoardView?.() ?? null }
                 },
               }),
+              undoLastBatch: tool({
+                description: '将画板回滚至本轮上一步 applyCommands 执行前的 XML 快照。仅用于撤销误操作或难以局部修复的批次。',
+                inputSchema: z.object({}),
+                execute: async () => {
+                  options.signal.throwIfAborted()
+                  if (++undoCalls > MAX_UNDO_CALLS) {
+                    return { undone: false, reason: '本轮回滚次数已达上限，请检查画板后补充要求。' }
+                  }
+                  if (typeof board.restoreBoard !== 'function') {
+                    return { undone: false, reason: '当前画板环境不支持快照回滚。' }
+                  }
+                  const snap = undoStack.at(-1)
+                  if (!snap) {
+                    return { undone: false, reason: '当前没有可撤销的画板快照。' }
+                  }
+                  emitActivity('tool', '正在回滚至上一步执行前的画板快照…')
+                  try {
+                    board.restoreBoard(snap.xml)
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : '快照恢复异常'
+                    steps.push(`撤销上一步失败：${message}`)
+                    return { undone: false, reason: `画板快照恢复失败：${message}` }
+                  }
+                  undoStack.pop()
+                  boardRevision += 1
+                  if (snap.hadFailure || hasFailure(latestReport ?? null)) latestReport = undefined
+                  steps.push('撤销上一步：已回滚至执行前画板快照')
+                  emitActivity('thinking', '已回滚至上一步快照，正在核对并重新规划…')
+                  return {
+                    undone: true,
+                    restoredFrom: snap.summary,
+                    remainingSnapshots: undoStack.length,
+                    ...objectContext(board.listObjects(), recent),
+                  }
+                },
+              }),
             }
           : {}),
       },
@@ -333,8 +476,7 @@ export async function runTurn(options: {
         options.onReasoning?.(reasoning)
         emitActivity('thinking', calls > 0 ? '正在深度核对结果…' : '正在深度思考…')
       } else if (part.type === 'tool-input-start') {
-        const actionLabel = options.mode === 'scientific' || options.mode === 'cas' ? '计算命令' : '作图命令'
-        emitActivity('tool', `正在生成第 ${calls + 1} 步${actionLabel}…`)
+        emitActivity('tool', toolStartLabel(part.toolName, calls, options.mode))
       } else if (part.type === 'text-delta') {
         text += part.text
         invalidText ||= toolMarkupStart(text) >= 0
@@ -374,7 +516,7 @@ export async function runTurn(options: {
       finish()
       return `${finalText}\n\n部分命令未成功，作图尚未完成，请查看命令记录。`.trim()
     }
-    if (!finalText && (calls || deleteCalls || viewCalls)) {
+    if (!finalText && (calls || deleteCalls || viewCalls || undoCalls)) {
       finish()
       return '已执行部分作图步骤，请检查画板和命令记录；本轮未收到最终说明。'
     }

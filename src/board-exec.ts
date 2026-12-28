@@ -126,6 +126,32 @@ function safeObjectType(api: GgbApi | null, name: string): string | null {
   }
 }
 
+const GRAPHING_RESTRICTED = /\b(Distance|Segment|Polygon|Angle|Area|Circle|Line|Ray|Midpoint|Tangent)\s*\(/i
+
+function graphingEvalHint(command: string): string | null {
+  const unquoted = command.replace(/"(?:\\.|[^"\\])*"/g, '""')
+  const match = unquoted.match(GRAPHING_RESTRICTED)
+  if (!match || match.index === undefined) return null
+  const name = match[1].toLowerCase()
+  const simpleArgs = unquoted.slice(match.index + match[0].length).match(/^([^()]*)\)/)?.[1] ?? ''
+  const args = simpleArgs.split(',').map((s) => s.trim()).filter(Boolean)
+  const a = args[0] || 'A'
+  const b = args[1] || 'B'
+  const hints: Record<string, string> = {
+    distance: `官方绘图计算器禁用 Distance，请改用代数公式 sqrt((x(${a})-x(${b}))^2 + (y(${a})-y(${b}))^2) 或 abs(${a}-${b})，或切换到几何模式。`,
+    segment: `官方绘图计算器禁用 Segment，请改用参数曲线 Curve((1-t)*x(${a})+t*x(${b}),(1-t)*y(${a})+t*y(${b}),t,0,1) 连接两点，或切换到几何模式。`,
+    midpoint: `官方绘图计算器禁用 Midpoint，请改用 (${a}+${b})/2 计算中点，或切换到几何模式。`,
+    circle: '官方绘图计算器禁用 Circle，请改用圆方程 (x-h)^2+(y-k)^2=r^2，或切换到几何模式。',
+    line: '官方绘图计算器禁用 Line，请改用直线方程或参数曲线 Curve(...)，或切换到几何模式。',
+    ray: `官方绘图计算器禁用 Ray，请改用参数曲线 Curve(x(${a})+t*(x(${b})-x(${a})),y(${a})+t*(y(${b})-y(${a})),t,0,10)，或切换到几何模式。`,
+    polygon: '官方绘图计算器禁用 Polygon，请改用多条参数曲线 Curve((1-t)*x(A)+t*x(B),(1-t)*y(A)+t*y(B),t,0,1) 描边，或切换到几何模式。',
+    angle: '官方绘图计算器禁用 Angle，请改用向量点积与 acos(...) 计算夹角，或切换到几何模式。',
+    area: '官方绘图计算器禁用 Area，请改用定积分 Integral(...) 或坐标面积公式计算，或切换到几何模式。',
+    tangent: "官方绘图计算器禁用 Tangent，请改用切线方程 y = f'(x0)*(x-x0)+f(x0)，或切换到几何模式。",
+  }
+  return hints[name] ?? null
+}
+
 function isDeleteCommand(command: string) {
   return /^\s*Delete\s*\(/i.test(command)
 }
@@ -164,7 +190,8 @@ function runOne(
     return fail(error instanceof Error ? error.message : '命令执行时出现异常。')
   }
   if (!accepted) {
-    return fail('命令未被接受。请检查英文命令名、参数顺序，以及是否引用了不存在的对象。')
+    const graphingHint = mode === 'graphing' ? graphingEvalHint(command) : null
+    return fail(graphingHint ?? '命令未被接受。请检查英文命令名、参数顺序，以及是否引用了不存在的对象。')
   }
 
   const afterNames = readNames()
@@ -217,6 +244,10 @@ function runOne(
     hasUndefined,
     hasCascade,
   }
+}
+
+export function hasFailure(report: ConstructionReport | null) {
+  return report?.results.some((item: CommandResult) => item.status === 'failed') ?? false
 }
 
 export function runCommandsBatch(

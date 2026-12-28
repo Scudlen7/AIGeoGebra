@@ -158,7 +158,7 @@ function boot() {
   } catch { /* The default theme works without storage. */ }
   render(
     () => (
-      <><Toasts /><Suspense fallback={<PageFallback />}><Router>
+      <><Toasts /><Router root={(props: ParentProps) => <Suspense fallback={<PageFallback />}>{props.children}</Suspense>}>
         <Route path="/" component={Home} />
         <Route path="/help" component={Help} />
         <Route path="/share/:token" component={() => <AccountService><Suspense fallback={<PageFallback />}><Shared /></Suspense></AccountService>} />
@@ -177,7 +177,7 @@ function boot() {
           <Route path="/data" component={DataSettings} />
         </Route>
         <Route path="*404" component={NotFound} />
-      </Router></Suspense></>
+      </Router></>
     ),
     mount,
   )

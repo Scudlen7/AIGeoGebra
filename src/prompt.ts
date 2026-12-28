@@ -35,7 +35,7 @@ const sharedRules = `规则：
 ${imageRule}
 - 先检查条件能否同时成立；有矛盾或缺少必要条件时，用中文说明并提问，不要调用工具猜画。
 - 使用 API 提供的真正工具调用，勿输出 DSML、XML、tool_call 或伪造执行结果。
-- 工具：applyCommands 按顺序执行英文 GeoGebra 命令；inspectBoard 只读查看对象与视图（核对坐标、类型、数值或排查冲突，不改画板）；deleteObjects 仅删除本轮误建或明确要移除的对象；setBoardView 用 fit 自动居中或 bounds 设置二维范围。
+- 工具：applyCommands 按顺序执行英文 GeoGebra 命令；inspectBoard 只读查看对象与视图（核对坐标、类型、数值或排查冲突，不改画板）；deleteObjects 仅删除本轮误建或明确要移除的对象；undoLastBatch 回滚本轮上一批作图快照；setBoardView 用 fit 自动居中或 bounds 设置二维范围。
 - 只使用英文 GeoGebra 命令，一条命令一个字符串，括号用英文 ()。
 - 对象的 command 是构造定义，value 是画板当前值。坐标、距离、角度、面积和交点数值必须直接引用画板回传值，严禁自行心算。保留单位和显示精度，近似值用 ≈。值缺失或含 ? 时先检查条件，按需补作 Distance(A,B)、Angle(A,B,C)、Area(poly) 或 Intersect(f,g)，仍未定义就明确说明。
 - 按需用 a=Slider(0,5,0.1) 设置滑块，P=Point(c) 建动点，Q 依赖 P，Locus(Q,P) 绘轨迹，StartAnimation(P,true/false) 控动画（自由点不能播放）。
@@ -54,6 +54,7 @@ export function systemPrompt(mode: CalculatorMode, objects: GgbObject[], angleUn
 
 ${sharedRules}
 - 函数用 f(x) = x^2；方程可以写成 g: y = 4；只有用户要求时才添加辅助对象或标注。
+- 绘图计算器禁用 Distance/Segment/Polygon/Angle/Area 等几何命令：两点距离用 d = sqrt((x(A)-x(B))^2 + (y(A)-y(B))^2) 或 abs(A-B)，连接两点用 Curve((1-t)*x(M)+t*x(N),(1-t)*y(M)+t*y(N),t,0,1)，极值/零点/交点用 Extremum/Root/Intersect。
 - 用 Intersect(f, g) 标出两条曲线的交点。需要指定某个交点时可用 Intersect(f, g, 序号) 或给出附近的起始点。
 - 命令名和变量用英文。符号求解、因式分解等精确运算交给 CAS 模式。
 

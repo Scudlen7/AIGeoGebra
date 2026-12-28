@@ -1,7 +1,6 @@
 import type { PublicModel } from './api'
 import { buildAttachmentPayload, countAttachmentImages, MAX_ATTACHMENTS, MAX_IMAGES, prepareAttachment, type ComposerAttachment } from './attachments'
 import { captureBoard, scheduleFit } from './board'
-import { runTurn } from './chat'
 import { modeDefinition } from './modes'
 import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound, ModeSession, TurnActivity } from './types'
 
@@ -86,6 +85,9 @@ export async function executeWorkspaceTurn(params: {
   const timer = window.setInterval(() => { if (isCurrent()) params.onElapsed(Date.now() - startedAt) }, 200)
 
   try {
+    const { runTurn } = await import('./chat')
+    if (!isCurrent()) return true
+    signal.throwIfAborted()
     const answer = await runTurn({
       mode: id,
       angleUnit: turnUnit,
