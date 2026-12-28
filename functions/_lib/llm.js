@@ -31,18 +31,23 @@ export function gatewayResponse(env) {
 }
 
 function scrub(text) {
-  return String(text || '').replace(/sk-[A-Za-z0-9_-]+/g, 'sk-***')
+  return String(text || '')
+    .replace(/Bearer\s+[^\s"'<>]+/gi, 'Bearer ***')
+    .replace(/sk-ant-[A-Za-z0-9_-]+/g, 'sk-ant-***')
+    .replace(/sk-[A-Za-z0-9_-]+/g, 'sk-***')
+    .replace(/AIza[A-Za-z0-9_-]+/g, 'AIza***')
 }
 
 export async function testModel(request, env) {
+  if (request.method !== 'POST') return json({ ok: false, latencyMs: 0, error: '只支持 POST' }, 405)
   let body = {}
   try {
     body = await request.json()
   } catch {
     return json({ ok: false, latencyMs: 0, error: '请求格式不正确' }, 400)
   }
-  const model = resolveModel(env, String(body.id || ''))
-  if (!model || model.id !== String(body.id || '')) return json({ ok: false, latencyMs: 0, error: '模型不存在' }, 404)
+  const model = resolveModel(env, String(body?.id || ''))
+  if (!model || model.id !== String(body?.id || '')) return json({ ok: false, latencyMs: 0, error: '模型不存在' }, 404)
   const started = Date.now()
   try {
     const response = await fetch(`${model.baseUrl}/chat/completions`, {
@@ -57,6 +62,7 @@ export async function testModel(request, env) {
         max_tokens: 1,
         stream: false,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(20000),
     })
     const latencyMs = Date.now() - started
@@ -198,6 +204,46 @@ function prepareBody(raw, modelId) {
   }
 }
 
+function mergeUsage(current, found) {
+  if (!found) return current
+  const next = { ...(current || {}) }
+  if (found.prompt != null && (found.prompt > 0 || next.prompt == null)) {
+    next.prompt = found.prompt
+  }
+  if (found.completion != null && (found.completion > 0 || next.completion == null)) {
+    next.completion = Math.max(next.completion || 0, found.completion)
+  }
+  return Object.keys(next).length ? next : current
+}
+
+const MAX_PROXY_BODY_BYTES = 12 * 1024 * 1024
+
+async function readBodyWithLimit(request, limit) {
+  const declared = Number(request.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > limit) return { tooLarge: true, text: '' }
+  if (!request.body) return { tooLarge: false, text: '' }
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder()
+  let bytes = 0
+  let text = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > limit) {
+        await reader.cancel()
+        return { tooLarge: true, text: '' }
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+    text += decoder.decode()
+    return { tooLarge: false, text }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 export const MAX_REQUEST_IMAGES = 6
 
 export function validImages(messages) {
@@ -224,10 +270,12 @@ export async function proxyLlm(request, env) {
     return json({ error: '模型接口不存在' }, 404)
   }
   if (env.LLM_ENABLE_PLATFORM_MODELS !== 'true') return json({ error: '平台试用模型未启用' }, 503)
-  const rawBody = await request.text()
+  const { tooLarge, text: rawBody } = await readBodyWithLimit(request, MAX_PROXY_BODY_BYTES)
+  if (tooLarge) return json({ error: '请求体过大（上限 12 MB）' }, 413)
   let requested = ''
   try {
     const body = JSON.parse(rawBody || '{}')
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: '请求格式不正确' }, 400)
     if (!validImages(body.messages)) return json({ error: '单轮最多支持 6 张不超过 1.2 MB 的 JPEG 图片' }, 400)
     requested = String(body.model || '')
   } catch {
@@ -288,7 +336,7 @@ export async function forwardModelResponse(upstreamResponse, env, event) {
           pending += decoder.decode()
           if (pending) {
             const found = readUsage(pending, jsonResponse)
-            if (found) usage = { ...usage, ...found }
+            if (found) usage = mergeUsage(usage, found)
           }
           controller.close()
           if (track) {
@@ -307,7 +355,7 @@ export async function forwardModelResponse(upstreamResponse, env, event) {
           pending = lines.pop() || ''
           for (const line of lines) {
             const found = readUsage(line)
-            if (found) usage = { ...usage, ...found }
+            if (found) usage = mergeUsage(usage, found)
           }
         }
         controller.enqueue(value)

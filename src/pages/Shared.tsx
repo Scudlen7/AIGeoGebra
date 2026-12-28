@@ -1,4 +1,5 @@
 import { A, useParams } from '@solidjs/router'
+import './shared.css'
 import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { fromSessionRecord, sessionTime, type CloudSession } from '../api'
 import { mountBoard, resizeBoard, restoreBoard, restoreCommands, unmountBoard } from '../board'
