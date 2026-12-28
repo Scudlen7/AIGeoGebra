@@ -1,9 +1,10 @@
 import { A, Navigate, useNavigate, useSearchParams } from '@solidjs/router'
 import { batch, createMemo, createSignal, For, lazy, onCleanup, onMount, Show, Suspense } from 'solid-js'
 import { AccountBar } from '../AccountBar'
+import { SiteFooter, dark } from '../Brand'
 import { Icon } from '../Icon'
 import { toast } from '../Toast'
-import { draftWorkspacePath, workspacePath } from '../api'
+import { draftWorkspacePath, prepareQuestion, workspacePath } from '../api'
 import { isCalculatorMode, modeDefinition, modeList } from '../modes'
 import { loggedIn } from '../pb'
 import type { CalculatorMode } from '../types'
@@ -23,7 +24,6 @@ const tools = {
 
 function Landing() {
   const navigate = useNavigate()
-  const [dark, setDark] = createSignal(document.documentElement.dataset.theme === 'dark')
   const [example, setExample] = createSignal<Example>(examples[0])
   const [value, setValue] = createSignal<number>(examples[0].initial)
   const [mode, setMode] = createSignal<CalculatorMode>(examples[0].mode)
@@ -100,10 +100,8 @@ function Landing() {
   function launch(id = mode(), text = prompt(), login = false) {
     stop()
     const path = loggedIn() || login ? draftWorkspacePath(id) : '/try?mode=' + id
-    try {
-      sessionStorage.setItem('aiggb.landing-draft', JSON.stringify({ path, mode: id, prompt: text, createdAt: Date.now() }))
-    } catch {
-      const message = '无法保存题目，请允许浏览器使用会话存储后重试。'
+    const message = prepareQuestion(path, id, text)
+    if (message) {
       if (!lesson()) toast(message, 'error')
       return message
     }
@@ -111,7 +109,7 @@ function Landing() {
   }
 
   return <div class="landing">
-    <AccountBar home onThemeChange={setDark} />
+    <AccountBar home />
     <main id="main-content" tabIndex={-1}>
       <div class="home-opening">
         <div class="home-intro">
@@ -233,11 +231,7 @@ function Landing() {
         </div>
       </section>
     </main>
-    <footer class="home-footer">
-      <A class="brand" href="/"><img src="/design/orbit.svg" width="30" height="30" alt="" />AI GeoGebra</A>
-      <A href="/help">帮助与示例</A><A href="/privacy">隐私政策</A><A href="/terms">用户协议</A>
-      <a href="https://github.com/Scudlen7/AIGeoGebra" target="_blank" rel="noopener noreferrer"><Icon name="github" /> GitHub</a>
-    </footer>
+    <SiteFooter />
     <Show when={lesson()}>
       <Suspense fallback={<p role="status">正在准备课堂演示…</p>}>
         <CircleLesson angle={value()} onAngle={setValue} onClose={() => { setLesson(false); trigger?.focus() }}

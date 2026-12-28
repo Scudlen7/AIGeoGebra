@@ -2,6 +2,7 @@
 import { Navigate, Route, Router, useLocation, useNavigate, useSearchParams } from '@solidjs/router'
 import { Show, Suspense, createMemo, createSignal, lazy, type ParentProps } from 'solid-js'
 import { render } from 'solid-js/web'
+import { Brand, initTheme } from './Brand'
 import { finishDeletes, Toasts } from './Toast'
 import { authSessionEnd, authUser, initPb, loggedIn } from './pb'
 import { isCalculatorMode } from './modes'
@@ -38,11 +39,12 @@ const [configState, setConfigState] = createSignal<'loading' | 'ready' | 'error'
 function AccountService(props: ParentProps) {
   return (
     <Show when={configState() === 'ready'} fallback={
-      <main id="main-content" class="page">
+      <main id="main-content" class="page empty-panel account-status">
         <Show when={configState() === 'error'} fallback={<p role="status">正在连接账户服务…</p>}>
+          <Brand />
           <h1>账户服务暂不可用</h1>
           <p role="alert">无法读取账户服务配置。请稍后重试。</p>
-          <button type="button" onClick={() => void loadConfig()}>重试</button>
+          <button type="button" class="btn" onClick={() => void loadConfig()}>重试</button>
         </Show>
       </main>
     }>
@@ -153,9 +155,7 @@ async function loadConfig() {
 const PageFallback = () => <main class="page" role="status">正在加载…</main>
 
 function boot() {
-  try {
-    if (localStorage.getItem('aiggb.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
-  } catch { /* The default theme works without storage. */ }
+  initTheme()
   render(
     () => (
       <><Toasts /><Router root={(props: ParentProps) => <Suspense fallback={<PageFallback />}>{props.children}</Suspense>}>

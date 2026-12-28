@@ -1,6 +1,7 @@
 import { Show } from 'solid-js'
 import { fitBoard, getApi, setCoordinateSystem, setKeyboardOnFocus } from './board'
 import { CommandLog } from './CommandLog'
+import { BoardLoading } from './Brand'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { modeDefinition } from './modes'
@@ -122,9 +123,8 @@ export function WorkspaceStage(props: {
         }} />
         <Show when={current().ready && !props.boardReady}>
           <div class="board-state">
-            <Show when={!props.boardError}><div class="skeleton" /><div class="skeleton short" /></Show>
-            <p>{props.boardError || '正在加载画板…'}</p>
-            <Show when={props.boardError}>
+            <Show when={props.boardError} fallback={<BoardLoading />}>
+              <p role="alert">{props.boardError}</p>
               <button class="btn ghost" type="button" onClick={props.onRetryBoard}>重新加载</button>
               <Show when={getApi()}>
                 <button class="btn ghost" type="button" onClick={() => props.onRequestClear('recover')}>清空并重新开始</button>

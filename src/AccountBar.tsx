@@ -1,5 +1,6 @@
 import { A, useLocation, useNavigate } from '@solidjs/router'
 import { Show, createEffect, createSignal, onCleanup, onMount, type ParentProps } from 'solid-js'
+import { Brand, SiteFooter, ThemeButton, dark, toggleTheme } from './Brand'
 import { CommandPalette, openCommandPalette } from './CommandPalette'
 import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
@@ -15,41 +16,33 @@ function sidebarStartsCollapsed() {
   return window.matchMedia('(min-width: 861px) and (max-width: 1200px)').matches
 }
 
-function breadcrumbLabel(pathname: string) {
-  if (/^\/dashboard\/?$/i.test(pathname)) return '工作台'
-  if (/^\/settings\/models\/?$/i.test(pathname)) return '账户设置 / 模型偏好'
-  if (/^\/settings\/security\/?$/i.test(pathname)) return '账户设置 / 账户安全'
-  if (/^\/settings\/data\/?$/i.test(pathname)) return '账户设置 / 数据管理'
-  if (/^\/settings\/?$/i.test(pathname)) return '账户设置'
-  if (/^\/help\/?$/i.test(pathname)) return '帮助与示例'
-  if (/^\/privacy\/?$/i.test(pathname)) return '法律文档 / 隐私政策'
-  if (/^\/terms\/?$/i.test(pathname)) return '法律文档 / 用户协议'
-  if (/^\/share\//i.test(pathname)) return '公开只读分享'
-  return '页面未找到'
+export function SitePage(props: ParentProps) {
+  return <div class="subpage">
+    <AccountBar />
+    {props.children}
+    <SiteFooter />
+  </div>
 }
 
-export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; sessionId?: string | null; home?: boolean; onThemeChange?: (dark: boolean) => void }>) {
+export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; sessionId?: string | null; home?: boolean }>) {
   const navigate = useNavigate()
   const location = useLocation()
   const mobileLayout = window.matchMedia('(max-width: 860px)')
   const [mobile, setMobile] = createSignal(mobileLayout.matches)
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [collapsed, setCollapsed] = createSignal(sidebarStartsCollapsed())
-  const [dark, setDark] = createSignal(document.documentElement.dataset.theme === 'dark')
   const hasSessions = () => loggedIn() && Boolean(props.workbenchMode)
-  const overview = () => /^\/dashboard\/?$/i.test(location.pathname)
-  const workspace = () => Boolean(props.workbenchMode) && !overview()
+  const workspace = () => Boolean(props.workbenchMode)
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
   let menu: HTMLDialogElement | undefined
   let trigger: HTMLButtonElement | undefined
   onMount(() => {
-    try { setDark(localStorage.getItem('aiggb.theme') === 'dark') } catch { /* Storage may be disabled. */ }
     const changeLayout = () => {
       setMobile(mobileLayout.matches)
       if (!mobileLayout.matches) close()
     }
     const onShortcut = (event: KeyboardEvent) => {
-      if (!props.home && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b' && !event.shiftKey && !event.altKey) {
+      if (workspace() && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b' && !event.shiftKey && !event.altKey) {
         if (mobileLayout.matches || document.querySelector('dialog[open]')) return
         event.preventDefault()
         toggleSidebar()
@@ -62,18 +55,8 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       window.removeEventListener('keydown', onShortcut)
     })
   })
-  createEffect(() => {
-    const theme = dark() ? 'dark' : 'light'
-    document.documentElement.dataset.theme = theme
-    props.onThemeChange?.(dark())
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark() ? '#091119' : '#f4f7f9')
-  })
   createEffect(() => { location.pathname; location.search; close() })
   onCleanup(() => menu?.close())
-  function toggleTheme() {
-    setDark(!dark())
-    try { localStorage.setItem('aiggb.theme', dark() ? 'dark' : 'light') } catch { /* Theme still works in memory. */ }
-  }
   function toggleSidebar() {
     const next = !collapsed()
     setCollapsed(next)
@@ -110,10 +93,10 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <A href="/settings" class="nav-item" activeClass="active" aria-label="账户设置" title="账户设置" onClick={close}><Icon name="gear-six" /><span>账户设置</span></A>
     </Show>
   </>
-  const brand = () => <A class="brand" href="/" aria-label="AI GeoGebra 首页" onClick={close}><img src={props.home ? '/design/orbit.svg' : '/design/mark.svg'} alt="" /><span>AI GeoGebra</span></A>
+  const brand = () => <Brand onClick={close} />
   return <>
     <a class="skip-link" href="#main-content" onClick={skipToMain}>跳到主要内容</a>
-    <Show when={!props.home}>
+    <Show when={workspace()}>
       <aside id="desktop-sidebar" class="sidebar" classList={{ collapsed: collapsed() }}>
         {brand()}<nav aria-label="主导航">{links()}</nav>
         <Show when={!mobile() && hasSessions()}>
@@ -142,7 +125,7 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <Show when={mobile() && hasSessions()}>
         <SessionSidebar mode={props.workbenchMode!} sessionId={props.sessionId} enabled={drawerOpen()} onNavigate={close} />
       </Show>
-      <Show when={(props.home || workspace()) && !loggedIn()}>
+      <Show when={!loggedIn()}>
         <div class="drawer-account">
           <A class="btn ghost" href="/login" onClick={close}>登录</A>
           <A class="btn" href="/register" onClick={close}>注册</A>
@@ -166,8 +149,8 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
         </div>
       </Show>
     </dialog>
-    <header class="topbar" classList={{ 'workspace-topbar': workspace(), 'home-topbar': props.home }}>
-      <Show when={!props.home}>
+    <header class="topbar" classList={{ 'workspace-topbar': workspace(), 'site-topbar': !workspace() }}>
+      <Show when={workspace()}>
         <button class="icon-btn sidebar-toggle" type="button" aria-controls="desktop-sidebar" aria-expanded={!collapsed()}
           aria-label={collapsed() ? '展开侧栏' : '折叠侧栏'} title={collapsed() ? '展开侧栏 (Ctrl+B)' : '折叠侧栏 (Ctrl+B)'} onClick={toggleSidebar}>
           <Icon name="sidebar" />
@@ -176,17 +159,22 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
       <button ref={trigger} class="icon-btn mobile-menu" type="button" aria-controls="mobile-sidebar" aria-expanded={drawerOpen()} aria-label="打开导航" onClick={openDrawer}>
         <Icon name="list" />
       </button>
-      <Show when={workspace() || props.home} fallback={<span class="breadcrumb">{breadcrumbLabel(location.pathname)}</span>}>
-        {props.children}
-      </Show>
-      <Show when={props.home}>
-        {brand()}
-        <nav aria-label="主导航">
-          {homeSections()}
-          <A class="nav-item" href="/help">使用指南<Icon name="arrow-right" /></A>
-          <Show when={loggedIn()}><A class="nav-item" href="/dashboard">工作台</A></Show>
-        </nav>
-      </Show>
+      <Show when={workspace()} fallback={
+        <>
+          {brand()}
+          <nav aria-label="主导航">
+            <Show when={props.home} fallback={
+              <Show when={loggedIn()} fallback={<A class="nav-item" href="/try">体验画板</A>}>
+                <A class="nav-item" activeClass="active" href="/dashboard">工作台</A>
+                <A class="nav-item" href="/workspace">作图工作区</A>
+                <A class="nav-item" activeClass="active" href="/settings">账户设置</A>
+              </Show>
+            }>{homeSections()}</Show>
+            <A class="nav-item" activeClass="active" href="/help">使用指南<Icon name="arrow-right" /></A>
+            <Show when={props.home && loggedIn()}><A class="nav-item" href="/dashboard">工作台</A></Show>
+          </nav>
+        </>
+      }>{props.children}</Show>
       <div class="topbar-gap" />
       <button
         type="button"
@@ -199,16 +187,14 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
         <Show when={!workspace()}><span>搜索或命令</span></Show>
         <kbd>{isMac ? '⌘K' : 'Ctrl+K'}</kbd>
       </button>
-      <button class="icon-btn theme-btn" type="button" aria-label={dark() ? '切换浅色' : '切换深色'} title={dark() ? '切换浅色' : '切换深色'} onClick={toggleTheme}>
-        <Icon name={dark() ? 'sun' : 'moon'} />
-      </button>
+      <ThemeButton />
       <Show when={loggedIn()} fallback={
         <div class="auth-links">
           <A href="/login">登录</A>
-          <A class="btn ghost" href="/register">注册<Show when={!props.home}><Icon name="arrow-right" /></Show></A>
+          <A class="btn ghost" href="/register">注册</A>
         </div>
       }>
-        <MenuButton class="user-menu" label={props.home ? String(authUser()?.name || '用户') : undefined} trigger={
+        <MenuButton class="user-menu" label={String(authUser()?.name || '用户')} trigger={
           <>
             <span class="avatar" aria-hidden="true">{String(authUser()?.name || '用户').slice(0, 1)}</span>
             <span class="user-name">{String(authUser()?.name || '用户')}</span>

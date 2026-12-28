@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, Show } from 'solid-js'
+import './share.css'
 import { Icon } from './Icon'
 import { pb } from './pb'
 import { readableError } from './api'
@@ -97,7 +98,7 @@ export function Share(props: { id: string; close: () => void }) {
             {busy() && !loaded() ? '读取中…' : token() ? '公开只读中' : '未公开'}
           </span>
         </div>
-        <button type="button" class="icon-btn share-close" aria-label="关闭" onClick={() => dialog.close()}>
+        <button type="button" autofocus class="icon-btn share-close" aria-label="关闭" onClick={() => dialog.close()}>
           <Icon name="x" />
         </button>
       </header>
@@ -164,7 +165,7 @@ export function Share(props: { id: string; close: () => void }) {
               <small>旧链接将立即失效，确认重置？</small>
               <div class="share-confirm-actions">
                 <button type="button" class="btn ghost" onClick={() => setConfirmReset(false)}>取消</button>
-                <button type="button" class="btn share-reset-danger" disabled={busy()} onClick={() => void update(true, true)}>
+                <button type="button" class="btn danger" disabled={busy()} onClick={() => void update(true, true)}>
                   确认重置
                 </button>
               </div>
@@ -174,7 +175,7 @@ export function Share(props: { id: string; close: () => void }) {
       </Show>
 
       <Show when={!token() && loaded()}>
-        <small class="share-warn">开启后后续更新也会同步公开，分享前请先移除个人信息。</small>
+        <small class="share-warn">后续更新也会同步公开，分享前请先移除个人信息。</small>
       </Show>
 
       <Show when={notice()}>

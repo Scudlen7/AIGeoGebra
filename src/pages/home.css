@@ -1,78 +1,14 @@
 .landing {
-  --paper: #fafbf9;
-  --panel: #fff;
-  --text: #141924;
-  --muted: #4c5668;
-  --secondary: #58647a;
-  --rule: #dce0e6;
-  --rule-ink: #a5b1c2;
-  --soft: #eef2ff;
-  --accent: #214ff5;
-  --handle: #ff6426;
-  --cut: #fff2e4ed;
-  --content-width: min(86.5%, 1280px);
   min-height: 100svh;
-  color: var(--text);
-  background: var(--paper);
-  font-family: Manrope, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-weight: 500;
   line-height: 1.6;
-  caret-color: var(--accent);
-}
-:root[data-theme=dark] .landing {
-  --paper: #101622;
-  --panel: #181f2e;
-  --text: #f0f5ff;
-  --muted: #bdc9df;
-  --secondary: #adbbd0;
-  --rule: #343e51;
-  --rule-ink: #74819a;
-  --soft: #1b294b;
-  --accent: #8da9ff;
-  --handle: #ff945e;
-  --cut: #211d32ee;
 }
 .landing > :is(header, main, footer) { width: var(--content-width); margin-inline: auto; }
 .landing main button, .landing main textarea { padding: 0; border: 0; background: none; }
-.landing main :is(a, button, summary):hover, .home-footer a:hover { color: var(--accent); }
+.landing main :is(a, button, summary):hover { color: var(--accent); }
 .landing main h2 { font-size: 25px; font-weight: 675; letter-spacing: -.025em; }
 .landing main section { border-top: 1px solid var(--rule); scroll-margin-top: 16px; }
-.home-topbar { height: 86px; gap: 6px; font-size: 15px; }
-.home-topbar .brand { font-size: 23px; font-weight: 800; letter-spacing: -.045em; }
-.home-topbar .brand img { width: 42px; height: 42px; filter: none; }
-.home-topbar nav {
-  display: flex;
-  gap: clamp(24px, 3vw, 50px);
-  margin-left: clamp(40px, 5.6vw, 100px);
-  white-space: nowrap;
-}
-.home-topbar .nav-item { gap: 4px; font-size: 15px; padding: 10px 0; }
-.home-topbar .nav-item:hover { color: var(--accent); background: transparent; }
-.home-topbar nav .icon, .home-line .icon { transform: rotate(-45deg); width: 16px; height: 16px; }
-.home-topbar .command-trigger, .home-topbar .icon-btn {
-  justify-content: center;
-  border: 0;
-  box-shadow: none;
-  color: var(--text);
-  background: transparent;
-  width: 44px;
-  height: 44px;
-}
-.home-topbar .command-trigger:hover, .home-topbar .icon-btn:hover { background: var(--soft); }
-.home-topbar .command-trigger :is(kbd, span:not(.icon)) { display: none; }
-.home-topbar :is(.command-trigger, .icon-btn) .icon { width: 20px; height: 20px; }
-.home-topbar .auth-links { gap: 22px; margin-left: 10px; font-size: 15px; }
-.home-topbar .auth-links .btn {
-  background: var(--text);
-  color: var(--paper);
-  border: 0;
-  border-radius: 9px;
-  box-shadow: none;
-  padding: 9px 22px;
-  font-size: inherit;
-}
-.home-topbar .auth-links .btn:hover { color: white; background: #204bf0; }
-.home-topbar .user-menu > .btn { max-width: 155px; }
+.home-line .icon { transform: rotate(-45deg); width: 16px; height: 16px; }
 
 .home-opening {
   display: grid;
@@ -129,7 +65,7 @@
   color: var(--secondary);
 }
 .home-clear .icon { width: 16px; }
-.home-actions, .home-note, .home-line, .home-line a, .home-picker, .home-go, .home-measure, .home-footer, .home-lesson {
+.home-actions, .home-note, .home-line, .home-line a, .home-picker, .home-go, .home-measure, .home-lesson {
   display: flex;
   align-items: center;
 }
@@ -189,7 +125,7 @@
   border-radius: 50%;
   background: var(--handle);
   border: 2px solid white;
-  box-shadow: 0 0 0 6px #ff783637, 0 3px 8px #672a101c;
+  box-shadow: 0 3px 8px #0002;
   transition: transform .35s var(--curve);
 }
 .plot-grip:hover::before, .plot-grip:active::before { transform: scale(1.24); }
@@ -265,11 +201,7 @@
 .home-faq details[open] summary::after { content: '−'; }
 .home-faq details { font-weight: 450; color: var(--muted); }
 .home-faq details[open] { padding-bottom: 20px; }
-.home-footer { font-size: 14px; gap: 25px; padding: 30px 0 40px; color: var(--muted); border-top: 1px solid var(--rule); }
-.home-footer .brand { margin-right: auto; font-size: 18px; color: var(--text); }
-.home-footer .brand img { filter: none; }
 @media (max-width: 1150px) {
-  .landing { --content-width: 91%; }
   .home-gallery { gap: 12px; }
   .landing .home-gallery button { font-size: 15px; padding: 8px; }
   .home-gallery small { font-size: 12px; }
@@ -279,14 +211,8 @@
   .home-ask { margin-top: 22px; }
   .home-entry { padding: 14px; }
   .home-note { font-size: 12px; }
-  .home-topbar nav { margin-left: 30px; gap: 20px; }
-  .home-topbar .nav-item { font-size: 14px; }
 }
 @media (max-width: 950px) {
-  .landing { --content-width: 93%; }
-  .home-topbar { height: 72px; }
-  .home-topbar .brand { font-size: 20px; }
-  .home-topbar .user-menu > .btn { max-width: 130px; }
   .home-gallery { gap: 8px; }
   .landing .home-gallery button { gap: 7px; font-size: 14px; }
   .home-art { width: 30%; }
@@ -298,10 +224,6 @@
   .home-tool { gap: 12px; }
 }
 @media (max-width: 860px) {
-  .landing { --content-width: 90%; }
-  .home-topbar nav { display: none; }
-  .home-topbar .brand { font-size: 20px; gap: 7px; }
-  .home-topbar .brand img { width: 35px; height: 35px; }
   .home-opening { display: flex; flex-direction: column; max-width: 560px; margin: auto; padding: 20px 0 30px; }
   .home-intro { align-self: center; text-align: center; }
   .home-intro br { display: none; }
@@ -331,14 +253,8 @@
   .home-tool small { grid-area: 2/2; }
   .home-tool .icon:last-child { grid-area: 1/3/3/4; }
   .home-tool .icon:first-child { grid-area: 1/1/3/2; }
-  .home-footer { flex-wrap: wrap; gap: 12px 22px; }
-  .home-footer .brand { flex-basis: 100%; }
 }
 @media (max-width: 560px) {
-  .home-topbar { height: 64px; gap: 4px; }
-  .home-topbar .auth-links > .btn, .home-topbar .user-name { display: none; }
-  .home-topbar .brand { font-size: 19px; }
-  .home-topbar .brand img { width: 32px; height: 32px; }
   .home-opening { padding: 14px 0 20px; }
   .home-intro p { font-size: 14px; }
   .home-intro p br { display: inline; }
@@ -353,10 +269,6 @@
   .home-note { font-size: 12px; gap: 5px; }
 }
 @media (max-width: 370px) {
-  .home-topbar .brand { font-size: 16px; }
-  .home-topbar .brand img { width: 26px; height: 26px; }
-  .home-topbar .user-menu > .btn { padding-right: 6px; }
-  .home-topbar .mobile-menu { width: 34px; }
   .home-intro p { font-size: 13px; }
   .home-intro p br { display: none; }
   .home-entry { font-size: 14px; }

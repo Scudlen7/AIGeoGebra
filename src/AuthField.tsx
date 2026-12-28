@@ -1,5 +1,13 @@
-import { createSignal, Show, type JSX } from 'solid-js'
+import { createSignal, onCleanup, Show, type JSX } from 'solid-js'
 import { Icon } from './Icon'
+
+const placeholders = {
+  name: '至少 2 个字符',
+  email: '请输入邮箱地址',
+  code: '4 位数字',
+  password: '至少 8 位',
+  confirm: '再次输入密码',
+}
 
 const hints = {
   name: '昵称至少 2 个字符',
@@ -7,6 +15,26 @@ const hints = {
   code: '验证码为 4 位数字，10 分钟内有效，60 秒后可重发',
   password: '密码至少 8 位',
   confirm: '',
+}
+
+export function createCodeCooldown() {
+  const [wait, setWait] = createSignal(0)
+  let timer: number | undefined
+  let disposed = false
+  onCleanup(() => { disposed = true; window.clearInterval(timer) })
+
+  function startWait(seconds: number) {
+    if (disposed) return
+    window.clearInterval(timer)
+    const end = Date.now() + seconds * 1000
+    setWait(seconds)
+    timer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000))
+      setWait(left)
+      if (!left) window.clearInterval(timer)
+    }, 1000)
+  }
+  return { wait, startWait }
 }
 
 function passwordStrength(value: string) {
@@ -29,6 +57,8 @@ export function AuthField(props: {
   change: (value: string) => void
   password?: string
   login?: boolean
+  action?: JSX.Element
+  readOnly?: boolean
   showStrength?: boolean
   submitted: boolean
   children?: JSX.Element
@@ -44,15 +74,16 @@ export function AuthField(props: {
     const text = props.value.trim()
     if (key === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) return '请输入正确的邮箱地址'
     if (key === 'code' && !/^\d{4}$/.test(text)) return '请输入 4 位验证码'
-    if (key === 'confirm' && (!props.value || props.value !== props.password)) return '两次输入的密码不一致'
+    if (key === 'confirm' && !props.value) return '请再次输入密码'
+    if (key === 'confirm' && props.value !== props.password) return '两次输入的密码不一致'
     if ((key === 'name' && [...text].length < 2) || (key === 'password' && props.value.length < 8)) return hints[key]
     return ''
   }
   return (
     <div class="form-field">
-      <label for={id}>{props.label}</label>
-      <div class="code-row">
-        <input id={id} type={secret && !visible() ? 'password' : key === 'email' ? 'email' : 'text'}
+      <div class="field-label"><label for={id}>{props.label}</label>{props.action}</div>
+      <div class="code-row" classList={{ secret }}>
+        <input id={id} name={key} required readOnly={props.readOnly} placeholder={props.login ? '请输入密码' : placeholders[key]} type={secret && !visible() ? 'password' : key === 'email' ? 'email' : 'text'}
           autocomplete={secret ? props.login ? 'current-password' : 'new-password' : key === 'code' ? 'one-time-code' : key === 'name' ? 'nickname' : 'username'}
           inputMode={key === 'code' ? 'numeric' : undefined} maxlength={key === 'code' ? 4 : undefined}
           value={props.value} onInput={event => props.change(event.currentTarget.value)}
@@ -70,7 +101,7 @@ export function AuthField(props: {
           <span>强度：{meter().label}</span>
         </div>
       )}</Show>
-      <small id={id + '-hint'} classList={{ invalid: Boolean(error()) }} aria-live="polite">{error() || hints[key]}</small>
+      <small id={id + '-hint'} classList={{ invalid: Boolean(error()) }} aria-live="polite">{error() || (key === 'code' ? hints.code : '')}</small>
     </div>
   )
 }

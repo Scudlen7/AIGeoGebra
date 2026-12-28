@@ -109,7 +109,7 @@ export function ModelSettings() {
     <Show when={editing()} keyed fallback={
       <section aria-labelledby="model-settings-title">
         <header class="settings-section-head">
-          <h1 id="model-settings-title">模型偏好</h1>
+          <h1 class="page-title" id="model-settings-title">模型偏好</h1>
           <p>连接你的模型供应商，选择数学助手作图时使用的默认模型。</p>
         </header>
         <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
@@ -117,7 +117,7 @@ export function ModelSettings() {
         <Show when={!loading()} fallback={<p class="settings-feedback" role="status">正在读取可用模型…</p>}>
           <div class="settings-row settings-default-model">
             <div>
-              <h3 class="settings-row-title" id="settings-default-model">默认模型</h3>
+              <h2 class="settings-row-title" id="settings-default-model">默认模型</h2>
               <p id="settings-model-hint">测试连接会发送一次简短请求。</p>
             </div>
             <div class="provider-default-controls">
@@ -135,11 +135,11 @@ export function ModelSettings() {
             </Show>
           </div>
 
-          <details class="advanced" open={advanced()} onToggle={event => setAdvanced(event.currentTarget.open)}>
+          <details class="advanced disclosure" open={advanced()} onToggle={event => setAdvanced(event.currentTarget.open)}>
             <summary>高级设置：自定义模型供应商</summary>
           <section class="settings-group" aria-labelledby="settings-providers-title">
             <header class="provider-heading">
-              <h3 id="settings-providers-title">个人供应商</h3>
+              <h2 id="settings-providers-title">个人供应商</h2>
               <button class="btn ghost" type="button" disabled={Boolean(removing())} onClick={() => setEditing({})}>
                 <span aria-hidden="true">＋</span>添加供应商
               </button>
@@ -173,7 +173,7 @@ export function ModelSettings() {
           {confirmation.dialog}
         </Show>
         <Show when={gateways().length}>
-          <details class="settings-gateway">
+          <details class="settings-gateway disclosure">
             <summary>网关详情 <span>EdgeOne AI Gateway</span></summary>
             <For each={gateways()}>{(item) => (
               <dl class="settings-gateway-values">

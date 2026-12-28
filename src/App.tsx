@@ -24,7 +24,7 @@ import { createConfirmation } from './confirmation'
 import { isCalculatorMode, modeDefinition } from './modes'
 import { authUser, loggedIn, pb } from './pb'
 import { fetchProviders, personalModels, preferredModel } from './providers'
-import { emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readDraft, readPendingCloud, readPendingSession, sessionStorageKey, writeDraft, writePendingCloud } from './session'
+import { emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readDraft, readPendingCloud, readPendingSession, rememberBoard, sessionStorageKey, writeDraft, writePendingCloud } from './session'
 import type { AngleUnit, CalculatorMode, CommandRound, ModeSession, SessionMap, TurnActivity } from './types'
 
 const MIN_SHARE = 30
@@ -219,6 +219,7 @@ export function App(props: {
       revisions, saving, titledSessions, ownerId, cloudGeneration: () => cloudGeneration,
       onSyncing: setSyncing,
       onSaved: (saved, unchanged) => {
+        if (!slot.id && saved.id && !leaving) rememberBoard(owner, saved.id)
         setCloudSlots((slots) => ({ ...slots, [target]: { ...slots[target], ...saved } }))
         setPendingModes((cur) => ({ ...cur, [target]: !unchanged }))
         persistPending(target, !slot.id)
@@ -238,6 +239,7 @@ export function App(props: {
 
   function setCloudSession(slot: CloudSession, pending: boolean) {
     setCloudSlots((cur) => ({ ...cur, [slot.mode]: slot }))
+    if (slot.id) rememberBoard(ownerId(), slot.id)
     cloudLoaded.add(slot.mode)
     if (!pending) return
     setRetryModes((cur) => ({ ...cur, [slot.mode]: true }))
@@ -442,6 +444,15 @@ export function App(props: {
   }
 
   const refreshView = () => requestAnimationFrame(() => { if (host?.isConnected && boardReady()) { resizeBoard(host.clientWidth, host.clientHeight); if (activeMode() === 'geometry') setCoordinateSystem(showAxes()) } })
+  function nextGuideStep() {
+    if (guide() === TOUR_STEPS.length - 1) {
+      setGuide(-1)
+      return
+    }
+    setGuide(guide() + 1)
+    setMobileView('board')
+    refreshView()
+  }
   const toggleFocus = () => { setFocused(!focused()); refreshView() }
   const resizeConversation = (share: number) => setConversationShare(Math.min(MAX_SHARE, Math.max(MIN_SHARE, share)))
   const retryBoard = () => (workspaceReady() ? void loadBoard(activeMode()) : void loadWorkspace())
@@ -476,7 +487,14 @@ export function App(props: {
   createShortcut(['Control', 'Enter'], () => { if (!focused() && !document.querySelector('dialog[open]')) void submit() })
 
   onMount(() => {
-    if (loggedIn() && !localStorage.getItem('aiggb.onboarded')) { setGuide(0); localStorage.setItem('aiggb.onboarded', '1') }
+    if (loggedIn()) {
+      try {
+        if (!localStorage.getItem('aiggb.onboarded')) {
+          setGuide(0)
+          localStorage.setItem('aiggb.onboarded', '1')
+        }
+      } catch { /* The workspace stays usable without a persistent tour preference. */ }
+    }
     authSeen = pb.authStore.isValid ? pb.authStore.record?.id || '' : ''
     const stop = pb.authStore.onChange(() => {
       const next = pb.authStore.isValid ? pb.authStore.record?.id || '' : ''
@@ -566,9 +584,9 @@ export function App(props: {
       </main>
       <Show when={guide() >= 0}>
         <aside class="tour" data-step={guide()} aria-label="新手引导">
-          <div class="tour-head"><span class="tour-dots" aria-hidden="true"><For each={TOUR_STEPS}>{(_, i) => <i classList={{ active: i() === guide() }} />}</For></span><small>{guide() + 1} / 3</small></div>
-          <p>{TOUR_STEPS[guide()]}</p>
-          <div class="tour-actions"><button class="btn ghost" type="button" onClick={() => setGuide(-1)}>跳过</button><button class="btn" type="button" onClick={() => (guide() === 2 ? setGuide(-1) : setGuide(guide() + 1))}>{guide() === 2 ? '完成' : '下一步'}</button></div>
+          <div class="tour-head"><span class="tour-dots" aria-hidden="true"><For each={TOUR_STEPS}>{(_, i) => <i classList={{ active: i() === guide() }} />}</For></span><small>{guide() + 1} / {TOUR_STEPS.length}</small></div>
+          <p aria-live="polite">{TOUR_STEPS[guide()]}</p>
+          <div class="tour-actions"><button class="btn ghost" type="button" onClick={() => setGuide(-1)}>跳过</button><button class="btn" type="button" onClick={nextGuideStep}>{guide() === TOUR_STEPS.length - 1 ? '完成' : '下一步'}</button></div>
         </aside>
       </Show>
       <Show when={sharing() && activeSession().id}>{(id) => <Share id={id()} close={() => setSharing(false)} />}</Show>

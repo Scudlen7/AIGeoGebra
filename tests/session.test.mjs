@@ -13,6 +13,20 @@ beforeEach(() => {
   }
 })
 
+test('the last board is scoped to an account and cleared with the local cache', async () => {
+  const { rememberBoard, resumeBoard, clearLocalAiggbCache } = await loadTs('src/session.ts')
+  const entries = [{ id: 'recent' }, { id: 'previous' }]
+  rememberBoard('alice', 'previous')
+  assert.equal(resumeBoard('alice', entries), entries[1])
+  assert.equal(resumeBoard('bob', entries), entries[0])
+  assert.equal(resumeBoard('alice', []), undefined)
+  clearLocalAiggbCache()
+  assert.equal(resumeBoard('alice', entries), entries[0])
+  localStorage.setItem = () => { throw new Error('Storage unavailable') }
+  rememberBoard('alice', 'previous')
+  assert.equal(resumeBoard('alice', entries), entries[0])
+})
+
 test('new sessions require a first message and derive a title while preserving explicit names', async () => {
   const writes = []
   globalThis.__createSession = async payload => { writes.push(payload); return { ...payload, id: 'saved' } }

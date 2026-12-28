@@ -1,10 +1,11 @@
 import { useNavigate } from '@solidjs/router'
-import { For, Show, createResource, createSignal, onCleanup } from 'solid-js'
+import { For, Show, createMemo, createResource, createSignal, onCleanup } from 'solid-js'
 import { pendingDelete } from './Toast'
 import { Icon } from './Icon'
 import { sessionVersion, sessionTime, draftWorkspacePath, readableError, workspacePath } from './api'
 import { isCalculatorMode, modeDefinition, modeList } from './modes'
 import { authUser, loggedIn, pb } from './pb'
+import { resumeBoard } from './session'
 import type { CalculatorMode } from './types'
 
 type SessionEntry = { thumbnail?: string; updated?: string; id: string; name: string; mode: CalculatorMode; pinned?: boolean }
@@ -27,7 +28,8 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
     },
   )
   const entries = () => history()?.entries.filter(item => !pendingDelete(item.id)) ?? []
-  const latest = () => entries()[0]
+  // Reading the pending resource would suspend the entire workspace, including its open dialog.
+  const latest = createMemo(() => history.loading ? undefined : resumeBoard(authUser()?.id, entries()))
   const sessions = () => {
     const q = filterText().trim().toLowerCase()
     return entries()
@@ -60,7 +62,7 @@ export function SessionSidebar(props: { mode: CalculatorMode; sessionId?: string
         <Icon name="plus" />{creating() ? '正在新建…' : `新建 ${modeDefinition(mode() || props.mode).label} 会话`}
       </button>
       <Show when={createError()}><p class="empty sidebar-error" role="alert">{createError()}</p></Show>
-      <Show when={!history.loading && !history()?.error && latest() && latest()!.id !== props.sessionId ? latest() : undefined}>{item =>
+      <Show when={latest()?.id !== props.sessionId && latest()}>{item =>
         <a class="resume" aria-label="继续上次" title={item().name || '未命名会话'}
           href={workspacePath(item().id)} onClick={() => props.onNavigate?.()}>
           <span class="resume-kicker">继续上次 · {modeDefinition(item().mode).label}</span>

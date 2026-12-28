@@ -57,17 +57,17 @@ export function DataSettings() {
   return (
     <section aria-labelledby="data-settings-title">
       <header class="settings-section-head">
-        <h1 id="data-settings-title">数据管理</h1>
+        <h1 class="page-title" id="data-settings-title">数据管理</h1>
         <p>导出云端会话，或管理保存在此浏览器中的数据。</p>
       </header>
       <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>
       <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
       <div class="settings-row">
-        <div><h3 class="settings-row-title">云端会话</h3><p>把对话、草稿和保存的图形打包成 JSON 文件。</p></div>
+        <div><h2 class="settings-row-title">云端会话</h2><p>把对话、草稿和保存的图形打包成 JSON 文件。</p></div>
         <button class="btn ghost" type="button" disabled={exporting()} onClick={() => void exportAll()}>{exporting() ? '导出中…' : '导出全部会话'}</button>
       </div>
       <div class="settings-row">
-        <div><h3 class="settings-row-title">本机缓存</h3><p>清理这个浏览器保存的草稿与偏好。云端会话和登录状态会保留。</p></div>
+        <div><h2 class="settings-row-title">本机缓存</h2><p>清理这个浏览器保存的草稿与偏好。云端会话和登录状态会保留。</p></div>
         <button class="btn ghost" type="button" onClick={() => confirmation.ask({
           title: '清空本机缓存？',
           description: '此浏览器上的草稿、待同步副本、缓存和界面偏好将被清除。云端会话与登录状态会保留。',
@@ -76,9 +76,9 @@ export function DataSettings() {
         })}>清空本机缓存</button>
       </div>
       <div class="settings-danger">
-        <h3>危险操作</h3>
+        <h2>危险操作</h2>
         <div class="settings-row">
-          <div><h4 class="settings-row-title">永久删除账号</h4><p>删除后，你的云端会话、用量记录和个人供应商配置会永久移除。</p></div>
+          <div><h3 class="settings-row-title">永久删除账号</h3><p>删除后，你的云端会话、用量记录和个人供应商配置会永久移除。</p></div>
           <button class="btn danger" type="button" disabled={deleting()} onClick={() => confirmation.ask({
             title: '永久删除账号？',
             description: '删除账号会永久移除你的云端会话和用量记录，以及个人供应商配置和 API Key。此操作无法撤销。',

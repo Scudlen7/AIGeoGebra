@@ -28,7 +28,7 @@ html:has(.circle-lesson[open]) { overflow: hidden; }
 .circle-lesson :is(header, nav, a, button), .lesson-brand, .lesson-actions, .lesson-tools { display: flex; align-items: center; }
 .circle-lesson header { height: var(--header); margin: 0 var(--margin); justify-content: space-between; }
 .lesson-brand { gap: 12px; font-size: 21px; font-weight: 680; letter-spacing: -.035em; }
-.lesson-brand img { width: 36px; filter: brightness(1.65) saturate(.7); }
+.lesson-brand img { width: 36px; }
 .circle-lesson svg { display: block; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.65; }
 .circle-lesson nav { gap: clamp(26px, 2.5vw, 46px); }
 .circle-lesson :is(a, button) {

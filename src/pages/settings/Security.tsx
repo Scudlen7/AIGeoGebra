@@ -1,4 +1,5 @@
 import { Show, createSignal, onCleanup } from 'solid-js'
+import { createCodeCooldown } from '../../AuthField'
 import { postAuth, readableError, retryAfterOf } from '../../api'
 import { authUser, endSessionAfterEmailChange, pb, signInWithPassword } from '../../pb'
 
@@ -16,14 +17,10 @@ export function SecuritySettings() {
   const [error, setError] = createSignal('')
   const [saving, setSaving] = createSignal(false)
   const [sending, setSending] = createSignal(false)
-  const [wait, setWait] = createSignal(0)
+  const { wait, startWait } = createCodeCooldown()
   const busy = () => saving() || sending()
-  let timer: number | undefined
   let active = true
-  onCleanup(() => {
-    active = false
-    window.clearInterval(timer)
-  })
+  onCleanup(() => { active = false })
 
   function edit(next: Editor | null) {
     setError('')
@@ -68,20 +65,6 @@ export function SecuritySettings() {
       const updated = await pb.collection('users').update(user.id, { name: nextName })
       if (pb.authStore.token === token && authUser()?.id === user.id) pb.authStore.save(token, updated)
     }, '昵称已更新', '昵称更新失败')
-  }
-
-  function startWait(seconds: number) {
-    window.clearInterval(timer)
-    setWait(seconds)
-    timer = window.setInterval(() => {
-      setWait((value) => {
-        if (value <= 1) {
-          window.clearInterval(timer)
-          return 0
-        }
-        return value - 1
-      })
-    }, 1000)
   }
 
   async function sendEmailCode() {
@@ -149,17 +132,17 @@ export function SecuritySettings() {
   return (
     <section aria-labelledby="security-settings-title">
       <header class="settings-section-head">
-        <h1 id="security-settings-title">账户安全</h1>
+        <h1 class="page-title" id="security-settings-title">账户安全</h1>
         <p>管理个人资料、登录邮箱和密码。</p>
       </header>
       <Show when={notice()}><p class="settings-feedback" role="status">{notice()}</p></Show>
       <Show when={error()}><p class="banner" role="alert">{error()}</p></Show>
       <section class="settings-group" aria-labelledby="settings-profile-title">
-        <h3 id="settings-profile-title">个人资料</h3>
+        <h2 id="settings-profile-title">个人资料</h2>
         <div class="settings-row">
           <div class="settings-profile">
             <span class="avatar" aria-hidden="true">{[...String(authUser()?.name || '账')][0]}</span>
-            <div><h4 class="settings-row-title">昵称</h4><p>{String(authUser()?.name || '尚未设置')}</p></div>
+            <div><h3 class="settings-row-title">昵称</h3><p>{String(authUser()?.name || '尚未设置')}</p></div>
           </div>
           <button class="btn ghost" type="button" aria-expanded={editing() === 'name'} disabled={busy()} onClick={() => edit(editing() === 'name' ? null : 'name')}>编辑昵称</button>
         </div>
@@ -170,7 +153,7 @@ export function SecuritySettings() {
           </form>
         </Show>
         <div class="settings-row">
-          <div><h4 class="settings-row-title">邮箱</h4><p>{String(authUser()?.email || '尚未设置')}</p></div>
+          <div><h3 class="settings-row-title">邮箱</h3><p>{String(authUser()?.email || '尚未设置')}</p></div>
           <button class="btn ghost" type="button" aria-expanded={editing() === 'email'} disabled={busy()} onClick={() => edit(editing() === 'email' ? null : 'email')}>更换邮箱</button>
         </div>
         <Show when={editing() === 'email'}>
@@ -178,7 +161,7 @@ export function SecuritySettings() {
             <div class="form-field">
               <label for="settings-new-email">新邮箱</label>
               <div class="code-row">
-                <input id="settings-new-email" type="email" autocomplete="email" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
+                <input id="settings-new-email" readOnly={busy()} type="email" autocomplete="email" value={email()} onInput={(event) => setEmail(event.currentTarget.value)} />
                 <button class="btn ghost" type="button" disabled={busy() || wait() > 0} onClick={() => void sendEmailCode()}>
                   {wait() > 0 ? `${wait()} 秒后重发` : sending() ? '发送中…' : '发送验证码'}
                 </button>
@@ -190,9 +173,9 @@ export function SecuritySettings() {
         </Show>
       </section>
       <section class="settings-group" aria-labelledby="settings-sign-in-title">
-        <h3 id="settings-sign-in-title">登录安全</h3>
+        <h2 id="settings-sign-in-title">登录安全</h2>
         <div class="settings-row">
-          <div><h4 class="settings-row-title">密码</h4><p>使用当前密码验证后，可以设置新的登录密码。</p></div>
+          <div><h3 class="settings-row-title">密码</h3><p>使用当前密码验证后，可以设置新的登录密码。</p></div>
           <button class="btn ghost" type="button" aria-expanded={editing() === 'password'} disabled={busy()} onClick={() => edit(editing() === 'password' ? null : 'password')}>修改密码</button>
         </div>
         <Show when={editing() === 'password'}>

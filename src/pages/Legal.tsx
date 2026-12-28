@@ -1,7 +1,7 @@
 import { A } from '@solidjs/router'
 import './legal.css'
 import { For, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
-import { AccountBar } from '../AccountBar'
+import { SitePage } from '../AccountBar'
 import { Icon } from '../Icon'
 import { fetchModels } from '../api'
 
@@ -45,15 +45,14 @@ function LegalPage(props: { title: string; sections: LegalSection[]; children: J
   })
 
   return (
-    <div class="subpage legal-shell">
-      <AccountBar />
+    <SitePage>
       <main id="main-content" class="page legal-page">
         <header class="legal-head">
           <nav class="legal-tabs" aria-label="法律文件">
             <A href="/privacy" end>隐私政策</A>
             <A href="/terms" end>用户协议</A>
           </nav>
-          <h1>{props.title}</h1>
+          <h1 class="page-title">{props.title}</h1>
           <div class="legal-intro">{props.children}</div>
           <p class="legal-date">更新日期为 <time datetime="2026-12-12">2026 年 12 月 12 日</time>。</p>
         </header>
@@ -90,7 +89,7 @@ function LegalPage(props: { title: string; sections: LegalSection[]; children: J
           </article>
         </div>
       </main>
-    </div>
+    </SitePage>
   )
 }
 

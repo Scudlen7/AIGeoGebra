@@ -45,6 +45,18 @@ export function QuestionTools(props: {
       props.error('当前浏览器无法启动语音识别，请改用键盘输入。')
     }
   }
+  const actions = () => (
+    <>
+      <button type="button" class="btn ghost" title="上传图片、PDF 或文本文件，也可粘贴或拖拽到输入框" onClick={() => input.click()}>
+        <Icon name="paperclip" /><span>上传文件</span>
+      </button>
+      <Show when={Speech}>
+        <button type="button" class="btn ghost" classList={{ 'is-listening': listening() }} aria-pressed={listening()} onClick={speak}>
+          <Icon name="mic" /><span>{listening() ? '停止录音' : '语音输入'}</span>
+        </button>
+      </Show>
+    </>
+  )
   const templates = () => modeDefinition(props.mode).templates
   return (
     <div class="question-tools">
@@ -58,14 +70,11 @@ export function QuestionTools(props: {
         if (files.length) props.attach(files)
         input.value = ''
       }} />
-      <button type="button" class="btn ghost" title="上传图片、PDF 或文本文件，也可粘贴或拖拽到输入框" onClick={() => input.click()}>
-        <Icon name="paperclip" /><span>上传文件</span>
-      </button>
-      <Show when={Speech}>
-        <button type="button" class="btn ghost" classList={{ 'is-listening': listening() }} aria-pressed={listening()} onClick={speak}>
-          <Icon name="mic" /><span>{listening() ? '停止录音' : '语音输入'}</span>
-        </button>
-      </Show>
+      <div class="input-actions">{actions()}</div>
+      <MenuButton class="compact-tools" label={listening() ? '停止录音或添加文件' : '添加文件或语音'}
+        trigger={<><Icon name={listening() ? 'mic' : 'plus'} /><span>{listening() ? '录音中' : '添加'}</span></>}>
+        {actions()}
+      </MenuButton>
     </div>
   )
 }

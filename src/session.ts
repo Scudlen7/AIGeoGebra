@@ -85,6 +85,15 @@ export function writeDraft(owner: string, id: string, slot: CloudSession) {
   localStorage.setItem(`aiggb.cloud.${owner}.draft.${id}`, JSON.stringify(slot))
 }
 
+export function rememberBoard(owner: string, id: string) {
+  try { localStorage.setItem(`aiggb.cloud.${owner}.last`, JSON.stringify(id)) } catch { /* Fall back to the cloud order. */ }
+}
+
+export function resumeBoard<T extends { id: string }>(owner: string | undefined, entries: T[]) {
+  const id = owner && readJson(`aiggb.cloud.${owner}.last`)
+  return entries.find(item => item.id === id) ?? entries[0]
+}
+
 export function readPendingSession(owner: string, id: string): CloudSession | null {
   const pending = readPendingSnapshot(`aiggb.cloud.${owner}.session.${id}`)
   if (pending?.id === id) return pending

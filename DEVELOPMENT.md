@@ -181,7 +181,7 @@ AIGeoGebra/
 ├── vite.config.ts                  # Vite 配置与本地同源 API 代理中间件
 ├── playwright.config.js            # Playwright E2E 测试配置
 ├── .env.example                    # 环境变量样例
-├── public/design/                  # 本地字体、几何 Logo（mark.svg）与图标资源
+├── public/design/                  # 本地字体、轨道 Logo（orbit.svg）与图标资源
 ├── src/
 │   ├── index.tsx                   # 路由表、鉴权守卫与草稿晋升复用逻辑
 │   ├── App.tsx                     # 主工作区：分栏拖拽、会话状态机、流式提交与云端同步
@@ -245,7 +245,7 @@ AIGeoGebra/
 - **Q1：页面显示“模型未配置”怎么办？**
   登录后前往「模型偏好」添加个人供应商并选择默认模型；若提示供应商服务未配置，请检查 `PB_URL`、`PB_SUPERUSER_*` 及 `MODEL_PROVIDER_ENCRYPTION_KEY`。
 - **Q2：画板一直显示“正在加载画板…”，最后提示超时？**
-  画板脚本从 `https://www.geogebra.org/apps/deployggb.js` 动态加载（常规 30 秒 / CAS 60 秒超时），请确认网络可正常访问 `geogebra.org`。
+  入口脚本 `https://www.geogebra.org/apps/deployggb.js` 下载超时为 30 秒。首次载入共享运行时最多等待 90 秒，复用运行时后，3D 和 CAS 初始化最多等待 60 秒，其他模式为 30 秒。请确认网络可正常访问 `geogebra.org`。
 - **Q3：为什么有些命令失败了？自动修复会重复画成功的部分吗？**
   常见失败原因包括中文命令名、括号不匹配、模式策略限制或引用未创建对象。系统遇到首条失败即停，重试时仅提交修正后的失败命令与 `skipped` 命令，不会重复已成功构造。
 - **Q4：为什么使用 DeepSeek 推理模型时关闭了思考模式？**

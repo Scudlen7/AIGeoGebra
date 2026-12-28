@@ -3,6 +3,7 @@ import './shared.css'
 import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { fromSessionRecord, sessionTime, type CloudSession } from '../api'
 import { mountBoard, resizeBoard, restoreBoard, restoreCommands, unmountBoard } from '../board'
+import { BoardLoading, Brand, ThemeButton } from '../Brand'
 import { Icon } from '../Icon'
 import { renderMarkdown } from '../markdown'
 import { modeDefinition } from '../modes'
@@ -41,8 +42,9 @@ function Drawing(props: { data: CloudSession }) {
       <div class="board-host" ref={host} />
       <Show when={ready.loading || ready.error}>
         <div class="shared-loading">
-          <Show when={!ready.error}><div class="skeleton" /><div class="skeleton short" /></Show>
-          <p>{ready.error ? '画板加载失败，请刷新重试' : '正在加载交互式画板…'}</p>
+          <Show when={ready.error} fallback={<BoardLoading />}>
+            <p role="alert">画板加载失败，请刷新重试</p>
+          </Show>
         </div>
       </Show>
     </section>
@@ -73,17 +75,16 @@ export function Shared() {
 
   return (
     <div class="shared-shell">
-      <header class="shared-topbar">
-        <A class="brand" href="/">
-          <img src="/design/mark.svg" width="28" height="28" alt="" />
-          <span>AI GeoGebra</span>
-        </A>
-        <span class="share-badge active">公开只读</span>
+      <header class="topbar site-topbar shared-topbar">
+        <Brand />
         <div class="topbar-gap" />
-        <button type="button" class="btn ghost" onClick={() => void copyUrl()}>
-          <Icon name={copied() ? 'check' : 'copy'} />{copied() ? '已复制' : '复制链接'}
-        </button>
-        <A class="btn" href={data()?.session ? `/try?mode=${data()!.session.mode}` : '/try'}>
+        <ThemeButton />
+        <Show when={!data.error && data()}>
+          <button type="button" aria-label={copied() ? '已复制' : '复制链接'} class="btn ghost" onClick={() => void copyUrl()}>
+            <Icon name={copied() ? 'check' : 'copy'} /><span>{copied() ? '已复制' : '复制链接'}</span>
+          </button>
+        </Show>
+        <A class="btn" href={!data.error && data()?.session ? `/try?mode=${data()!.session.mode}` : '/try'}>
           我也要画 <Icon name="arrow-right" />
         </A>
       </header>
@@ -104,8 +105,11 @@ export function Shared() {
           }>{({ session, updated }) => (
             <>
               <header class="shared-head">
-                <span class="dashboard-session-mode" data-mode={session.mode}>{modeDefinition(session.mode).fullLabel}</span>
-                <h1>{session.name || '未命名分享'}</h1>
+                <div class="shared-mode" data-mode={session.mode}>
+                  <Icon name={modeDefinition(session.mode).icon} />{modeDefinition(session.mode).fullLabel}
+                  <span class="share-badge active">公开只读</span>
+                </div>
+                <h1 class="page-title">{session.name || '未命名分享'}</h1>
                 <Show when={updated}><p class="meta">最近更新：{sessionTime(updated)}</p></Show>
               </header>
               <Drawing data={session} />

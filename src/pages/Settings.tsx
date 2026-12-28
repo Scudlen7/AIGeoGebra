@@ -1,7 +1,7 @@
 import { A, Navigate, useLocation } from '@solidjs/router'
 import './settings.css'
 import { For, Show, createSignal, onCleanup, onMount, type ParentProps } from 'solid-js'
-import { AccountBar } from '../AccountBar'
+import { SitePage } from '../AccountBar'
 import { Icon } from '../Icon'
 
 const groups = [
@@ -36,11 +36,10 @@ export function SettingsIndex() {
 export function Settings(props: ParentProps) {
   const location = useLocation()
   return (
-    <div class="subpage">
-      <AccountBar />
+    <SitePage>
       <main id="main-content" class="settings-page" data-overview={location.pathname.replace(/\/$/, '') === '/settings'}>
         <div class="settings-rail">
-          <Show when={location.pathname.replace(/\/$/, '') === '/settings'} fallback={<h2>账户设置</h2>}><h1>账户设置</h1></Show>
+          <Show when={location.pathname.replace(/\/$/, '') === '/settings'} fallback={<h2>账户设置</h2>}><h1 class="page-title">账户设置</h1></Show>
           <nav class="settings-nav" aria-label="设置分类">
             <For each={groups}>{(group) => (
               <div class="settings-nav-group" role="group" aria-label={group.label}>
@@ -57,10 +56,10 @@ export function Settings(props: ParentProps) {
           </nav>
         </div>
         <div class="settings-content">
-          <A class="back-link settings-back" href="/settings"><span aria-hidden="true">←</span> 返回设置</A>
+          <A class="back-link settings-back" href="/settings"><Icon name="arrow-left" /> 返回设置</A>
           {props.children}
         </div>
       </main>
-    </div>
+    </SitePage>
   )
 }

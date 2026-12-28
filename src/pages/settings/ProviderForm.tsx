@@ -103,7 +103,7 @@ export function ProviderForm(props: {
     <section aria-labelledby="provider-form-title">
       <header class="settings-section-head">
         <button class="provider-back" type="button" disabled={Boolean(busy())} onClick={props.onCancel}>← 返回模型偏好</button>
-        <h2 id="provider-form-title">{existing ? '编辑供应商' : '添加供应商'}</h2>
+        <h1 class="page-title" id="provider-form-title">{existing ? '编辑供应商' : '添加供应商'}</h1>
         <p>选用预设或填写兼容接口。添加模型后，就可以在模型偏好中设为默认。</p>
       </header>
       <form class="provider-form" onSubmit={(event) => void submit(event)}>
@@ -149,7 +149,7 @@ export function ProviderForm(props: {
           <section class="provider-models" aria-labelledby="provider-model-list">
             <div class="provider-heading">
               <div>
-                <h3 id="provider-model-list">模型列表</h3>
+                <h2 id="provider-model-list">模型列表</h2>
                 <p class="settings-feedback">已添加 {models().length} 个。作图需要支持工具调用的模型。</p>
               </div>
               <button class="btn ghost" type="button" disabled={!baseUrl().trim() || (!apiKey().trim() && !keepsKey())}

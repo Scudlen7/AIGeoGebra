@@ -148,7 +148,7 @@ test('a timed-out applet cannot replace the active API when loading eventually f
   let timeout
   let parameters
   globalThis.window = {
-    setTimeout(callback, delay) { if (delay === 30000) timeout = callback; return 1 },
+    setTimeout(callback, delay) { if (delay === 90_000) timeout = callback; return 1 },
     clearTimeout() {},
     GGBApplet: class {
       constructor(value) { parameters = value }
@@ -158,6 +158,7 @@ test('a timed-out applet cannot replace the active API when loading eventually f
   }
   const loading = board.mountBoard({ appendChild() {} }, { appName: 'geometry', showToolBar: true, showAlgebraInput: true })
   await Promise.resolve()
+  assert.equal(typeof timeout, 'function', 'a first visit needs time to download the shared GeoGebra runtime')
   timeout()
   await assert.rejects(loading, /超时/)
   parameters.appletOnLoad(fake)
@@ -195,6 +196,7 @@ test('a stalled GeoGebra script is discarded so a later board mount can retry', 
 
 test('CAS has time to initialize its symbolic engine after loading its UI', async () => {
   const { fake } = await mount()
+  document.querySelector = selector => selector === 'iframe#web3d' ? {} : null
   const timers = new Map()
   let attempt = 0
   fake.evalCommandCAS = () => ++attempt === 1 ? '' : '2'

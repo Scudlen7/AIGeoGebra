@@ -311,6 +311,7 @@ test('password recovery preserves the original private settings destination', as
   await page.goto('/settings#account')
   await expect(page).toHaveURL(/\/login\?redirect=/)
   await page.getByRole('link', { name: '忘记密码' }).click()
+  await expect(page.getByRole('heading', { name: '找回密码' })).toBeVisible()
   await page.getByLabel('邮箱', { exact: true }).fill('test@example.test')
   await page.getByRole('button', { name: '发送验证码' }).click()
   await page.getByLabel('验证码').fill('1234')
@@ -405,6 +406,100 @@ test('workbench groups history and restores the selected drawing through a faile
   await expect.poll(() => page.evaluate(() => window.boardXml)).toBe('<geogebra><construction/></geogebra>')
 })
 
+test('dashboard resumes the latest update even when another session is pinned and the reminder opens', async ({ page }) => {
+  const state = await mockServices(page, { showUsageReminder: true })
+  state.records[1].pinned = true
+  state.usage = { ...state.usage, monthlyRequests: 95, monthlyQuota: 100 }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/login')
+  await signIn(page)
+  const resume = page.getByRole('link', { name: /继续上次/ })
+  await expect(resume).toHaveAttribute('href', '/workspace?session=geometry-a')
+  await expect(page.getByRole('dialog', { name: '试用额度提醒' })).toBeVisible()
+  await expect(page.getByLabel('今日不再提醒')).not.toBeFocused()
+  await expect(page.getByText(/本月已使用 95/)).toBeVisible()
+  await resume.press('Enter')
+  await expect(page.getByRole('heading', { name: '当前会话 几何甲' })).toBeVisible()
+})
+
+test('resume follows the last board opened here and falls back after that record disappears', async ({ page }) => {
+  const state = await mockServices(page)
+  await page.goto('/workspace?session=space-a')
+  await signIn(page)
+  await expect(page.getByText('空间题的问题')).toBeVisible()
+  await page.goto('/dashboard')
+  const resume = page.getByRole('link', { name: /继续上次/ })
+  await expect(resume).toHaveAttribute('href', '/workspace?session=space-a')
+  await page.getByRole('button', { name: '收藏置顶 几何甲' }).click()
+  await expect(page.getByRole('button', { name: '收藏置顶 几何甲' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(resume).toHaveAttribute('href', '/workspace?session=space-a')
+  state.records.splice(2, 1)
+  await page.reload()
+  await expect(resume).toHaveAttribute('href', '/workspace?session=geometry-a')
+})
+
+test('the first drawing is an editable example and makes no cloud session until submission', async ({ page }) => {
+  const state = await mockServices(page)
+  state.records.length = 0
+  await page.goto('/login')
+  await signIn(page)
+  await expect(page.getByText('还没有保存的会话')).toBeVisible()
+  await expect(page.getByRole('link', { name: /继续上次/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /试试这道题/ }).click()
+  await expect(page.getByLabel('描述你的问题')).toHaveValue(/外接圆/)
+  await expect(page.getByRole('main').locator('.message-list article')).toHaveCount(0)
+  expect(state.records).toHaveLength(0)
+})
+
+test('sharing from a fresh dashboard and from a workspace has the same controls and focus return', async ({ page }) => {
+  const state = await mockServices(page)
+  Object.assign(state.records[0], { shareEnabled: true, shareToken: 'sample-token' })
+  await page.goto('/login')
+  await signIn(page)
+  await page.getByRole('button', { name: '更多操作 几何甲' }).click()
+  const dialog = page.getByRole('dialog', { name: '公开只读分享' })
+  const qr = dialog.getByAltText('扫码查看只读会话')
+  const trigger = page.getByRole('button', { name: '分享', exact: true })
+  async function checkShare() {
+    await trigger.click()
+    await expect(qr).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '关闭' })).toBeFocused()
+    await expect(dialog.getByRole('switch')).toBeChecked()
+    const dimensions = await Promise.all([qr, dialog.getByRole('switch')].map(el => el.evaluate(node => [node.offsetWidth, node.offsetHeight])))
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    return dimensions
+  }
+  const before = await checkShare()
+  await page.getByRole('link', { name: /继续上次/ }).click()
+  await expect(page.getByRole('heading', { name: '当前会话 几何甲' })).toBeVisible()
+  expect(await checkShare()).toEqual(before)
+})
+
+test('the workspace keeps its title and example legible at 861px and the mobile tour reveals its board', async ({ page }) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 861, height: 720 })
+  await page.goto('/workspace?draft=compact&mode=geometry')
+  await page.evaluate(() => localStorage.removeItem('aiggb.onboarded'))
+  await signIn(page)
+  const title = page.locator('.session-name')
+  await expect(title).toBeVisible()
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const first = await page.locator('.examples button').first().boundingBox()
+  expect(first.y + first.height).toBeLessThanOrEqual((await page.locator('.composer').boundingBox()).y)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const input = page.getByLabel('描述你的问题')
+  await input.fill('保留这道题')
+  await page.getByRole('button', { name: '下一步' }).click()
+  await expect(page.getByRole('button', { name: '画板', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.stage')).toBeVisible()
+  await page.getByRole('button', { name: '下一步' }).click()
+  await page.getByRole('button', { name: '完成' }).click()
+  await page.getByRole('button', { name: '对话', exact: true }).click()
+  await expect(input).toHaveValue('保留这道题')
+  expect(await page.evaluate(() => window.boardMounts)).toBe(1)
+})
+
 test('dashboard shows usage and a compact paginated history with session actions', async ({ page }) => {
   const state = await mockServices(page)
   const listPath = '/api/collections/sessions/records'
@@ -426,6 +521,7 @@ test('dashboard shows usage and a compact paginated history with session actions
   await signIn(page)
 
   const main = page.getByRole('main')
+  await main.getByText('用量概况', { exact: true }).click()
   const metrics = main.getByRole('region', { name: '用量概况' }).getByRole('article')
   await expect(metrics).toHaveCount(4)
   for (const [label, value] of [['累计请求数', '15'], ['云端会话', '9'], ['本月 AI 用量', '12'], ['近 7 天活跃天数', '4']]) {
@@ -441,6 +537,7 @@ test('dashboard shows usage and a compact paginated history with session actions
   const history = main.getByRole('region', { name: '历史会话' })
   const rows = history.locator('.session-list').getByRole('listitem')
   await expect(rows).toHaveCount(5)
+  expect(sessionRequests).toHaveLength(1)
   expect(sessionRequests.map(url => url.searchParams.get('fields'))).toContain('id,name,mode,created,updated,thumbnail,pinned,tags')
   expect(sessionRequests.every(url => url.pathname === listPath && url.searchParams.has('fields'))).toBe(true)
   await expect(rows.first().locator('time')).toHaveAttribute('datetime', '2026-11-06T08:15:00.000Z')
@@ -490,6 +587,7 @@ test('dashboard shows usage and a compact paginated history with session actions
 
   await page.route('http://pb.test/api/usage/summary', route => route.fulfill({ status: 503, json: { message: '用量暂不可用' } }), { times: 1 })
   await page.reload()
+  await main.getByText('用量概况', { exact: true }).click()
   await expect(chart.getByRole('alert')).toHaveText('用量暂不可用')
   await expect(metrics.filter({ hasText: '累计请求数' }).locator('strong')).toHaveText('—')
   await expect(metrics.filter({ hasText: '云端会话' }).locator('strong')).toHaveText('8')
@@ -892,6 +990,36 @@ test('clearing just the board preserves chat and input, resetting the session cl
   await expect(page.getByText('试试示例问题')).toBeHidden()
   await page.reload()
   await expect(transcript).not.toContainText('几何甲的问题')
+})
+
+test('a partially mounted calculator cannot cover the desktop retry button', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockServices(page)
+  await page.clock.install()
+  await page.route('**/deployggb.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.GGBApplet = class {
+      constructor(options) { this.options = options }
+      inject(host) {
+        if (window.tried) return this.options.appletOnLoad({
+          setErrorDialogsActive(){}, setSize(){}, setAxesVisible(){}, setGridVisible(){}, getAllObjectNames(){return []}
+        })
+        window.tried = true
+        host.style.cssText = 'position:absolute;inset:0;z-index:9999;background:white'
+      }
+    }`,
+  }))
+  await page.goto('/try')
+  await page.waitForFunction(() => window.tried)
+  const prompt = page.getByLabel('描述你的问题')
+  await prompt.fill('画一个圆')
+  await page.clock.fastForward(65_000)
+  await expect(page.locator('.board-state')).toContainText('首次加载')
+  await expect(page.locator('#composer-board-status')).toContainText('先输入题目')
+  await page.clock.fastForward(30_000)
+  await page.getByRole('button', { name: '重新加载', exact: true }).click({ timeout: 3000 })
+  await expect(page.locator('.board-state')).toBeHidden()
+  await expect(prompt).toHaveValue('画一个圆')
 })
 
 for (const width of [320, 390]) {

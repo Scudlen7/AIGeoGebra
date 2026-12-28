@@ -7,7 +7,7 @@ export type { BoardView }
 
 const SCRIPT_URL = 'https://www.geogebra.org/apps/deployggb.js'
 const GEOGEBRA_CODEBASE = 'https://www.geogebra.org/apps/5.4.931.2/web3d/'
-const LOAD_TIMEOUT = 30_000
+const SCRIPT_TIMEOUT = 30_000
 
 export type BoardOptions = {
   appName: string
@@ -47,7 +47,7 @@ function loadScript() {
           resolve()
         }
       }
-      const timeout = window.setTimeout(() => finish('GeoGebra 脚本加载超时，请检查能否访问 geogebra.org'), LOAD_TIMEOUT)
+      const timeout = window.setTimeout(() => finish('GeoGebra 脚本加载超时，请检查能否访问 geogebra.org'), SCRIPT_TIMEOUT)
       script.onload = () => finish(window.GGBApplet ? undefined : 'GeoGebra 脚本已加载，但没有暴露 GGBApplet')
       script.onerror = () => finish('GeoGebra 脚本加载失败')
       document.head.appendChild(script)
@@ -207,10 +207,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
       if (settled) return
       if (token !== mountToken) return finish(() => resolve())
       if (!window.GGBApplet) return finish(() => reject(new Error('GeoGebra 脚本已加载，但没有暴露 GGBApplet')))
+      const warmTimeout = options.appName === 'cas' || options.appName === '3d' ? 60_000 : 30_000
       timeout = window.setTimeout(() => {
         if (token !== mountToken) return finish(() => resolve())
         finish(() => reject(new Error('画板加载超时，请检查能否访问 geogebra.org')))
-      }, (options.appName === 'cas' || options.appName === '3d') ? 60_000 : LOAD_TIMEOUT)
+      }, document.querySelector('iframe#web3d') ? warmTimeout : 90_000)
       const hostWidth = host.clientWidth || 800
       const hostHeight = host.clientHeight || 640
       // GeoGebra sizes its landscape drawer once at 2/7 of the initial width.

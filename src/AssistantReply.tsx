@@ -24,7 +24,7 @@ export function AssistantReply(props: {
   const stepList = () => (props.live ? props.activity?.steps ?? [] : props.steps ?? [])
   const hasDetails = () => Boolean(props.live || props.reasoning || stepList().length)
   return <>
-    <div class="assistant-label"><img src="/design/mark.svg" width="20" height="20" alt="" />数学助手</div>
+    <div class="assistant-label"><img src="/design/orbit.svg" width="20" height="20" alt="" />数学助手</div>
     <Show when={hasDetails()} fallback={
       <Show when={props.durationMs}><p class="thinking-meta">工作 {formatDuration(props.durationMs!)}</p></Show>
     }>

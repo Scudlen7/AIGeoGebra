@@ -38,7 +38,7 @@ export function WorkspaceHeader(props: {
     </Show>
   </>
   const shareButton = () => (
-    <button type="button" class="btn ghost" onClick={() => {
+    <button type="button" class="btn ghost share-trigger" aria-label="分享" title="分享" onClick={() => {
       if (props.sessionId) props.onShare()
       else toast('请先登录并发送第一条消息，保存会话后即可分享')
     }}><Icon name="share" /><span>分享</span></button>
@@ -75,7 +75,7 @@ export function WorkspaceHeader(props: {
             </button>
           </Show>
         </div>
-        <div class="file-actions wide-only">
+        <div class="file-actions">
           <MenuButton class="exports" label="导出" trigger={<>导出 <Icon name="caret-down" /></>}>{exportButtons()}</MenuButton>
           {shareButton()}
         </div>
@@ -90,15 +90,15 @@ export function WorkspaceHeader(props: {
         <nav class="session-modes" classList={{ 'guest-actions': !props.hasModeChange }} aria-label="会话模块">
           <span class="mode-badge"><Icon name={current().icon} />{props.activeMode === 'cas' ? '符号计算（CAS）' : current().label}</span>
           <MenuButton class="new-module" label={loggedIn() ? '＋ 新建与更多' : '更多操作'} disabled={props.running || !props.workspaceReady}
-            trigger={<><span aria-hidden="true">＋</span><span class="wide-only">新建</span><span class="small-only">更多</span><Icon name="caret-down" /></>}>
+            trigger={<><Icon name="plus" /><span class="wide-only">新建<span class="compact-more">与更多</span></span><span class="small-only">更多</span><Icon name="caret-down" /></>}>
             <p>{loggedIn() ? '新建会话' : '切换模块'}</p>
             <For each={modeList}>{(item) => (
               <button type="button" onClick={() => props.onSwitchMode(item.id)}><Icon name={item.icon} />{item.id === 'cas' ? '符号计算（CAS）' : item.label}
                 <Show when={props.activeMode === item.id}><small class="settings-badge">当前</small></Show></button>
             )}</For>
-            <div class="small-only">
-              {exportButtons()}{shareButton()}
-              <a href="/settings/models">模型偏好</a>
+            <div class="extra-actions">
+              <hr />{exportButtons()}<div class="small-only">{shareButton()}</div>
+              <a href="/settings/models"><Icon name="sliders" />模型偏好</a>
             </div>
           </MenuButton>
         </nav>

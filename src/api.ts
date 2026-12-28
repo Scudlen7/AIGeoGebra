@@ -104,6 +104,14 @@ export function workspacePath(id: string) {
   return `/workspace?session=${encodeURIComponent(id)}`
 }
 
+export function prepareQuestion(path: string, mode: CalculatorMode, prompt: string) {
+  try {
+    sessionStorage.setItem('aiggb.landing-draft', JSON.stringify({ path, mode, prompt, createdAt: Date.now() }))
+  } catch {
+    return '无法保存题目，请允许浏览器使用会话存储后重试。'
+  }
+}
+
 export function draftWorkspacePath(mode: CalculatorMode, name = '') {
   const params = new URLSearchParams({ draft: crypto.randomUUID(), mode })
   if (name.trim()) params.set('name', name.trim())

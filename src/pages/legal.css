@@ -1,14 +1,5 @@
 /* Legal Pages */
-.legal-page {
-  max-width: 1040px;
-  padding: clamp(18px, 3vw, 36px);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-card);
-  background: var(--glass);
-  backdrop-filter: var(--frost);
-  box-shadow: var(--elevation);
-  overflow-wrap: anywhere;
-}
+.legal-page { max-width: 1040px; overflow-wrap: anywhere; }
 .legal-head { padding-bottom: var(--s6); margin-bottom: var(--s8); border-bottom: 1px solid var(--border); }
 .legal-tabs {
   display: inline-flex;
@@ -23,7 +14,6 @@
 .legal-tabs a { padding: 7px 16px; border-radius: var(--r-pill); color: var(--muted); font-weight: 500; }
 .legal-tabs a:hover { color: var(--text); background: var(--soft); }
 .legal-tabs a[aria-current=page] { background: var(--primary); color: var(--on-action); }
-.legal-head h1 { font-size: clamp(30px, 3.6vw, 40px); line-height: 1.2; }
 .legal-intro { max-width: 720px; margin-top: 12px; line-height: 1.7; color: var(--muted); text-wrap: pretty; }
 .legal-date { margin-top: 12px; color: var(--muted); font-size: 13.5px; }
 .legal-date time { color: var(--text); font-weight: 500; }
