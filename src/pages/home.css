@@ -104,9 +104,9 @@
   padding: 19px 16px 14px 20px;
   border-radius: 18px;
   background: var(--panel);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rule-ink) 50%, transparent), 0 8px 25px -10px #24388123;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--rule-ink) 50%, transparent), 0 8px 25px -10px #0000001a;
 }
-.home-entry:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 10px 25px -8px #2559fd20; }
+.home-entry:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 10px 25px -8px #0000001a; }
 .home-entry textarea {
   display: block;
   font-size: 16px;
