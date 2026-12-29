@@ -1,18 +1,32 @@
 import { downloadJson, readableError, sessionExport } from './api'
 import { exportPng, exportSvg } from './board'
 import { toast } from './Toast'
-import type { ModeSession } from './types'
+import type { CalculatorMode, ModeSession } from './types'
+
+const formats = [
+  { format: 'PNG', label: '导出图片 (PNG)', icon: 'download' },
+  { format: 'SVG', label: '导出矢量图 (SVG)', icon: 'download' },
+  { format: 'PDF', label: '导出讲义 (PDF)', icon: 'file-text' },
+  { format: 'JSON', label: '导出会话数据 (JSON)', icon: 'download' },
+]
+
+export function workspaceExports(mode: CalculatorMode, hasGraphics: boolean) {
+  return formats.filter(({ format }) => {
+    if (format === 'PNG') return hasGraphics || mode === 'probability'
+    if (format === 'SVG') return hasGraphics && mode !== '3d'
+    return true
+  })
+}
 
 export async function exportWorkspaceFile(
   format: string,
   name: string,
-  session: ModeSession & { id?: string | null; name?: string },
+  readSession: () => ModeSession & { id?: string | null; name?: string },
   messagesEl: HTMLDivElement | undefined,
-  captureWorkspace: () => void,
+  includeImage: boolean,
 ) {
   try {
-    captureWorkspace()
-    if (format === 'JSON') return downloadJson(name + '.json', sessionExport({ ...session }))
+    if (format === 'JSON') return downloadJson(name + '.json', sessionExport({ ...readSession() }))
     const link = document.createElement('a')
     link.download = name + '.' + format.toLowerCase()
     if (format === 'SVG') {
@@ -21,7 +35,7 @@ export async function exportWorkspaceFile(
       window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
       return
     }
-    const png = exportPng()
+    const png = includeImage ? exportPng() : ''
     if (!png && format === 'PNG') throw new Error('此画板没有可导出的图像')
     if (format === 'PNG') {
       link.href = png

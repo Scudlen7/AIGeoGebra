@@ -9,7 +9,7 @@ import type { AngleUnit, CalculatorMode, ChatTurn, CommandRound } from './types'
 
 export function WorkspaceStage(props: {
   activeMode: CalculatorMode
-  hasGraphics: boolean
+  visibleCount: number
   boardReady: boolean
   boardError: string
   workspaceReady: boolean
@@ -35,7 +35,6 @@ export function WorkspaceStage(props: {
   hostRef: (el: HTMLDivElement) => void
   rounds: CommandRound[]
   messages: ChatTurn[]
-  objectCount: number
 }) {
   const current = () => modeDefinition(props.activeMode)
 
@@ -84,7 +83,7 @@ export function WorkspaceStage(props: {
             {props.unit === 'radian' ? '弧度制（rad）' : '角度制（°）'}
           </button>
         </Show>
-        <Show when={props.hasGraphics}>
+        <Show when={props.visibleCount > 0}>
           <button type="button" class="btn ghost" aria-label="图形居中适配" title="图形居中适配"
             disabled={!props.boardReady} onClick={() => fitBoard()}>
             <Icon name="fit" /><span>适配</span>
@@ -112,8 +111,8 @@ export function WorkspaceStage(props: {
             props.setInvertCanvas(next)
             if (next) props.setSoftCanvas(false)
           }}>黑板反色护眼</button>
-          <button type="button" disabled={props.running || !props.boardReady} onClick={() => props.onRequestClear('board')}>清空画板<small>仅清除图形对象，保留对话与步骤记录</small></button>
-          <button type="button" class="board-clear" disabled={props.running || !props.boardReady} onClick={() => props.onRequestClear('session')}>重置会话<small>清空对话、草稿与画板图形，需二次确认</small></button>
+          <button type="button" disabled={props.running || !props.boardReady} onClick={() => props.onRequestClear('board')}>清空画板<small>仅清除画板内容，保留对话与步骤记录</small></button>
+          <button type="button" class="board-clear" disabled={props.running || !props.boardReady} onClick={() => props.onRequestClear('session')}>重置会话<small>清空对话、草稿、步骤记录与画板内容，需二次确认</small></button>
         </MenuButton>
       </div>
       <div class="board-frame" ref={props.frameRef}>
@@ -136,8 +135,7 @@ export function WorkspaceStage(props: {
           <p class="board-state">这一模式的计算器将在后续步骤接入。几何画板里的作图会保留。</p>
         </Show>
       </div>
-      <CommandLog label={current().logLabel} rounds={props.rounds} messages={props.messages}
-        objectCount={props.objectCount} preview={props.hasGraphics && props.boardReady} />
+      <CommandLog mode={props.activeMode} rounds={props.rounds} messages={props.messages} visibleCount={props.visibleCount} />
     </section>
   )
 }

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import * as board from './board'
 import { hasFailure, hasUndefinedValue } from './board-exec'
 import { compactChatHistory } from './agent-context'
+import { modeDefinition } from './modes'
 import { authToken } from './pb'
 import { objectContext, systemPrompt } from './prompt'
 import { assistantText, toolMarkupStart } from './assistant-text'
@@ -23,7 +24,11 @@ const MAX_UNDO_SNAPSHOTS = 5
 const MAX_AUDIT_CREATED = 16
 const MAX_AGENT_STEPS = 8
 
-type UndoSnapshot = { xml: string; summary: string; hadFailure: boolean }
+type UndoSnapshot = { xml: string; summary: string; batchIndex: number; results: CommandResult[] }
+
+function rolledBackResults(results: CommandResult[]): CommandResult[] {
+  return results.map(item => item.status === 'ok' ? { ...item, status: 'rolledBack' } : item)
+}
 
 function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
   const failedCount = report.results.filter(item => item.status === 'failed').length
@@ -58,13 +63,12 @@ function buildBatchAudit(report: ConstructionReport, rolledBack: boolean) {
   }
 }
 
-function toolStartLabel(toolName: string | undefined, calls: number, mode: CalculatorMode) {
+function toolStartLabel(toolName: string | undefined, calls: number, action: string) {
   if (toolName === 'inspectBoard') return '正在查看画板对象与视图…'
   if (toolName === 'deleteObjects') return '正在准备清理指定对象…'
   if (toolName === 'setBoardView') return '正在准备调整画板视图…'
   if (toolName === 'undoLastBatch') return '正在准备回滚上一步作图…'
-  const actionLabel = mode === 'scientific' || mode === 'cas' ? '计算命令' : '作图命令'
-  return `正在生成第 ${calls + 1} 步${actionLabel}…`
+  return `正在生成第 ${calls + 1} 步${action}命令…`
 }
 
 function normalizeBatchFingerprint(commands: string[]) {
@@ -114,7 +118,7 @@ export async function runTurn(options: {
   onReasoning?: (reasoning: string) => void
   onActivity?: (activity: TurnActivity) => void
   onFinish?: (meta: { reasoning: string; durationMs: number; steps: string[] }) => void
-  onReport: (report: ConstructionReport) => void
+  onReport: (report: ConstructionReport, batchIndex: number) => void
   signal: AbortSignal
 }) {
   const token = authToken()
@@ -151,6 +155,7 @@ export async function runTurn(options: {
   })
   const startedAt = Date.now()
   let calls = 0
+  let batchCount = 0
   let inspectCalls = 0
   let deleteCalls = 0
   let viewCalls = 0
@@ -159,6 +164,7 @@ export async function runTurn(options: {
   const undoStack: UndoSnapshot[] = []
   const failedBatches = new Map<string, string>()
   const isGraphicsMode = options.mode === 'geometry' || options.mode === '3d' || options.mode === 'graphing'
+  const actionLabel = modeDefinition(options.mode).submitLabel
   let toolError = ''
   let latestReport: ConstructionReport | undefined
   let reasoning = ''
@@ -174,7 +180,7 @@ export async function runTurn(options: {
     options.onActivity?.({ phase, label, steps: [...steps] })
   }
   const recent = compacted.turns.slice(-3).reverse().map(message => message.content)
-  if (options.previousResults) recent.push(...options.previousResults.map(item => item.command).reverse())
+  if (options.previousResults) recent.push(...options.previousResults.filter(item => item.status !== 'rolledBack').map(item => item.command).reverse())
   emitActivity('thinking', thinking ? '正在深度思考…' : '正在分析题目…')
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text = ''
@@ -218,7 +224,7 @@ export async function runTurn(options: {
           }),
           execute: async ({ commands }) => {
             options.signal.throwIfAborted()
-            if (++calls > MAX_APPLY_CALLS) throw new Error('本轮作图调整次数已达上限，请检查画板后补充要求。')
+            if (++calls > MAX_APPLY_CALLS) throw new Error(`本轮${actionLabel}调整次数已达上限，请检查画板后补充要求。`)
             const fingerprint = `${boardRevision}::${normalizeBatchFingerprint(commands)}`
             const previousError = failedBatches.get(fingerprint)
             if (previousError !== undefined) {
@@ -233,7 +239,6 @@ export async function runTurn(options: {
                 ...objectContext(board.listObjects(), recent),
               }
             }
-            const actionLabel = options.mode === 'scientific' || options.mode === 'cas' ? '计算' : '作图'
             emitActivity('tool', `正在执行第 ${calls} 步${actionLabel}（${commands.length} 条命令）…`)
             let beforeXml: string | null = null
             if (typeof board.restoreBoard === 'function') {
@@ -260,7 +265,8 @@ export async function runTurn(options: {
                 rollbackFailed = true
               }
             }
-            options.onReport(effectiveReport)
+            const batchIndex = batchCount++
+            options.onReport(rolledBack ? { ...effectiveReport, results: rolledBackResults(report.results) } : effectiveReport, batchIndex)
             latestReport = effectiveReport
             toolError = ''
             const okCount = effectiveReport.results.filter(item => item.status === 'ok').length
@@ -287,7 +293,8 @@ export async function runTurn(options: {
                 undoStack.push({
                   xml: beforeXml,
                   summary: `第 ${calls} 步（${commands.length} 条命令）`,
-                  hadFailure: failedCount > 0,
+                  batchIndex,
+                  results: effectiveReport.results,
                 })
               }
               boardRevision += 1
@@ -437,14 +444,16 @@ export async function runTurn(options: {
                   }
                   undoStack.pop()
                   boardRevision += 1
-                  if (snap.hadFailure || hasFailure(latestReport ?? null)) latestReport = undefined
+                  const objects = board.listObjects()
+                  options.onReport({ results: rolledBackResults(snap.results), objects, hint: '已撤销此批命令' }, snap.batchIndex)
+                  latestReport = undefined
                   steps.push('撤销上一步：已回滚至执行前画板快照')
                   emitActivity('thinking', '已回滚至上一步快照，正在核对并重新规划…')
                   return {
                     undone: true,
                     restoredFrom: snap.summary,
                     remainingSnapshots: undoStack.length,
-                    ...objectContext(board.listObjects(), recent),
+                    ...objectContext(objects, recent),
                   }
                 },
               }),
@@ -468,7 +477,7 @@ export async function runTurn(options: {
         options.onReasoning?.(reasoning)
         emitActivity('thinking', calls > 0 ? '正在深度核对结果…' : '正在深度思考…')
       } else if (part.type === 'tool-input-start') {
-        emitActivity('tool', toolStartLabel(part.toolName, calls, options.mode))
+        emitActivity('tool', toolStartLabel(part.toolName, calls, actionLabel))
       } else if (part.type === 'text-delta') {
         text += part.text
         invalidText ||= toolMarkupStart(text) >= 0
@@ -506,13 +515,13 @@ export async function runTurn(options: {
     })
     if (hasFailure(latestReport ?? null)) {
       finish()
-      return `${finalText}\n\n部分命令未成功，作图尚未完成，请查看命令记录。`.trim()
+      return `${finalText}\n\n部分命令未成功，${actionLabel}尚未完成，请查看步骤记录。`.trim()
     }
     if (!finalText && (calls || deleteCalls || viewCalls || undoCalls)) {
       finish()
-      return '已执行部分作图步骤，请检查画板和命令记录；本轮未收到最终说明。'
+      return `已执行部分${actionLabel}步骤，请检查画板和步骤记录。本轮未收到最终说明。`
     }
-    if (!finalText) throw new Error('模型未返回有效回复，本轮未执行作图，请重试。')
+    if (!finalText) throw new Error(`模型未返回有效回复，本轮未执行${actionLabel}，请重试。`)
     finish()
     return finalText
   }

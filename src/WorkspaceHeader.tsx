@@ -5,7 +5,7 @@ import { Icon } from './Icon'
 import { MenuButton } from './MenuButton'
 import { modeDefinition, modeList } from './modes'
 import { loggedIn } from './pb'
-import { toast } from './Toast'
+import type { workspaceExports } from './workspace-export'
 import type { CalculatorMode } from './types'
 
 export function WorkspaceHeader(props: {
@@ -22,6 +22,7 @@ export function WorkspaceHeader(props: {
   boardReady: boolean
   workspaceReady: boolean
   hasModeChange: boolean
+  exports: ReturnType<typeof workspaceExports>
   onRetrySync: () => void
   onExport: (format: string) => void
   onShare: () => void
@@ -29,20 +30,19 @@ export function WorkspaceHeader(props: {
 }) {
   const current = () => modeDefinition(props.activeMode)
   const exportButtons = () => <>
-    <For each={['PNG', 'SVG', 'PDF', 'JSON']}>{(format, index) =>
-      <button type="button" disabled={!props.boardReady || props.running} onClick={() => props.onExport(format)}>
-        <Icon name={format === 'PDF' ? 'file-text' : 'download'} />
-        导出{['图片', '矢量图', '讲义', '会话数据'][index()]} ({format})
+    <For each={props.exports}>{item =>
+      <button type="button" disabled={!props.boardReady || props.running} onClick={() => props.onExport(item.format)}>
+        <Icon name={item.icon} />{item.label}
       </button>}</For>
     <Show when={!props.boardReady || props.running}>
-      <p class="menu-hint">{props.running ? '正在生成中，完成后可导出' : '画板就绪后可导出图像与数据'}</p>
+      <p class="menu-hint">{props.running ? '正在生成中，完成后可导出' : '画板就绪后可导出'}</p>
     </Show>
   </>
   const shareButton = () => (
-    <button type="button" class="btn ghost share-trigger" aria-label="分享" title="分享" aria-haspopup={props.sessionId ? 'dialog' : undefined} onClick={dialogTrigger(() => {
-      if (props.sessionId) props.onShare()
-      else toast('请先登录并发送第一条消息，保存会话后即可分享')
-    })}><Icon name="share" /><span>分享</span></button>
+    <Show when={props.sessionId}>
+      <button type="button" class="btn ghost share-trigger" aria-label="分享" title="分享" aria-haspopup="dialog"
+        onClick={dialogTrigger(props.onShare)}><Icon name="share" /><span>分享</span></button>
+    </Show>
   )
 
   return (
@@ -99,7 +99,7 @@ export function WorkspaceHeader(props: {
             )}</For>
             <div class="extra-actions">
               <hr />{exportButtons()}<div class="small-only">{shareButton()}</div>
-              <a href="/settings/models"><Icon name="sliders" />模型偏好</a>
+              <Show when={loggedIn()}><a href="/settings/models"><Icon name="sliders" />模型偏好</a></Show>
             </div>
           </MenuButton>
         </nav>

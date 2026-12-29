@@ -139,6 +139,8 @@ test('auto-rollback restores pre-batch XML snapshot on cascade deletion and inte
   assert.ok(state.objects.some(o => o.name === 'tri'), 'tri must survive after rollback and rename')
   assert.ok(state.objects.some(o => o.name === 'c1'))
   assert.ok(state.reports[0].objects.some(o => o.name === 'tri'), 'onReport must deliver post-rollback objects to UI')
+  assert.equal(state.reports[0].results[0].status, 'rolledBack')
+  assert.equal(state.reports[1].results[0].status, 'ok')
 
   const firstTool = JSON.parse(state.requests[1].messages.find(m => m.role === 'tool').content)
   assert.equal(firstTool.rolledBack, true)
@@ -201,6 +203,8 @@ test('undoLastBatch restores previous XML snapshot, bumps boardRevision, and cle
   assert.equal(step, 2, 'boardRevision bump on undoLastBatch must allow clean retry on restored state')
   assert.equal(state.restores.length, 2)
   assert.equal(state.objects.length, 0, 'undoLastBatch must restore initial empty snapshot')
+  assert.deepEqual(state.reports.at(-1).results.map(item => item.status), ['rolledBack', 'failed'])
+  assert.deepEqual(state.reports.at(-1).objects, [])
   assert.doesNotMatch(state.answer, /部分命令未成功/, 'stale failure banner must be cleared after restoring pre-failure state')
   const undoPayload = JSON.parse(state.requests[2].messages.filter(m => m.role === 'tool')[1].content)
   assert.equal(undoPayload.undone, true)

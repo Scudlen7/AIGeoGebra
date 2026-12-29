@@ -29,6 +29,7 @@ export type GgbApi = {
   startAnimation: () => void
   stopAnimation: () => void
   getVisible?: (name: string) => boolean
+  isDefined?: (name: string) => boolean
   reset: () => void
   setSize: (width: number, height: number) => void
   refreshViews?: () => void

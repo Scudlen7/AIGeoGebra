@@ -1,16 +1,16 @@
-import { writeClipboard } from '@solid-primitives/clipboard'
 import { For, Show, onCleanup } from 'solid-js'
 import { AssistantReply } from './AssistantReply'
 import { AttachmentList, type AttachmentPreviewState } from './AttachmentStrip'
 import type { ComposerAttachment } from './attachments'
 import { assistantText } from './assistant-text'
 import { highlightObjects } from './board'
+import { copyCodeBlock, copyToClipboard } from './clipboard'
 import { Icon } from './Icon'
 import { modeDefinition } from './modes'
 import { loggedIn } from './pb'
 import { toast } from './Toast'
 import type { PublicModel } from './api'
-import type { CalculatorMode, ChatTurn, CommandResult, TurnActivity } from './types'
+import type { CalculatorMode, ChatTurn, TurnActivity } from './types'
 
 export function WorkspaceTranscript(props: {
   activeMode: CalculatorMode
@@ -29,7 +29,6 @@ export function WorkspaceTranscript(props: {
   savingModel: boolean
   models: PublicModel[]
   requestModel: PublicModel | undefined
-  boardReady: boolean
   copiedReply: number | null
   onCopyReply: (index: number) => void
   showJumpBottom: boolean
@@ -38,7 +37,7 @@ export function WorkspaceTranscript(props: {
   transcriptRef: (el: HTMLDivElement) => void
   messagesRef: (el: HTMLDivElement) => void
   attachmentsAt: (index: number) => ComposerAttachment[] | undefined
-  drawingAt: (index: number) => CommandResult[] | undefined
+  resultAt: (index: number) => { labels: string[]; status: string } | undefined
   onPreview: (state: AttachmentPreviewState) => void
   onFillExample: (example: string) => void
   onLocateBoard: (labels: string[]) => void
@@ -50,15 +49,7 @@ export function WorkspaceTranscript(props: {
 
   return (
     <div class="transcript-wrap">
-      <div class="transcript" ref={props.transcriptRef} onClick={(event) => {
-        const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-copy-code]') : null
-        const code = target?.closest('.code-block')?.querySelector('pre code')?.textContent ?? ''
-        if (!target || !code) return
-        void writeClipboard(code).then(() => {
-          target.textContent = '已复制'
-          window.setTimeout(() => { if (target.isConnected) target.textContent = '复制' }, 1400)
-        })
-      }} onScroll={props.onScroll}>
+      <div class="transcript" ref={props.transcriptRef} onClick={copyCodeBlock} onScroll={props.onScroll}>
         <Show when={props.emptyConversation}>
           <div class="welcome">
             <h3>今天，想探索什么？</h3>
@@ -92,18 +83,19 @@ export function WorkspaceTranscript(props: {
               }>
                 <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
                 <div class="result-actions">
-                  <Show when={props.drawingAt(index())}>{(commands) => <>
-                    <small class="result-status">{props.activeMode === 'probability' ? '分布与概率已更新' : ['scientific', 'cas'].includes(props.activeMode) ? '计算已完成' : '图形已绘制'}</small>
-                    <button type="button" class="btn" disabled={!props.boardReady} onClick={() => {
-                      const labels = commands().flatMap((item) => item.labels ?? [])
-                      props.onLocateBoard(labels)
-                      window.clearTimeout(highlightTimer)
-                      highlightTimer = window.setTimeout(() => highlightObjects([]), 1500)
-                    }}><Icon name="crosshair" /><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板</span></button>
-                    <button class="btn ghost" type="button" onClick={props.onFollowUp}><Icon name="pencil" />继续修改</button>
+                  <Show when={props.resultAt(index())}>{result => <>
+                    <small class="result-status">{result().status}</small>
+                    <Show when={result().labels.length}>
+                      <button type="button" class="btn" onClick={() => {
+                        props.onLocateBoard(result().labels)
+                        window.clearTimeout(highlightTimer)
+                        highlightTimer = window.setTimeout(() => highlightObjects([]), 1500)
+                      }}><Icon name="crosshair" /><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板</span></button>
+                    </Show>
+                    <button class="btn ghost" type="button" disabled={props.running} onClick={props.onFollowUp}><Icon name="pencil" />继续修改</button>
                   </>}</Show>
-                  <button type="button" class="btn ghost result-copy" aria-label="复制解答" title="复制 Markdown / LaTeX" onClick={() => {
-                    void writeClipboard(assistantText(message.content))
+                  <button type="button" class="btn ghost result-copy" aria-label="复制解答" title="复制 Markdown / LaTeX" onClick={async () => {
+                    if (!await copyToClipboard(assistantText(message.content))) return
                     props.onCopyReply(index())
                     toast('已复制解答内容', 'success')
                   }}><Icon name={props.copiedReply === index() ? 'check' : 'copy'} /><span>{props.copiedReply === index() ? '已复制' : '复制解答'}</span></button>

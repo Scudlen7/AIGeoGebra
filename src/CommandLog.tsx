@@ -1,10 +1,11 @@
-import { writeClipboard } from '@solid-primitives/clipboard'
 import { createWindowSize } from '@solid-primitives/resize-observer'
 import { makePersisted } from '@solid-primitives/storage'
 import { For, Show, createMemo, createSignal, onCleanup, type Signal } from 'solid-js'
 import { Icon } from './Icon'
 import { highlightObjects } from './board'
-import type { ChatTurn, CommandResult, CommandRound } from './types'
+import { copyToClipboard } from './clipboard'
+import { modeDefinition } from './modes'
+import type { CalculatorMode, ChatTurn, CommandResult, CommandRound } from './types'
 
 const steps: Record<string, string> = {
   Polygon: '绘制多边形', Circle: '作出圆', Segment: '连接两点', Line: '作直线', Intersect: '求交点',
@@ -17,34 +18,36 @@ const steps: Record<string, string> = {
   Cylinder: '作圆柱', Cone: '作圆锥', Locus: '作轨迹',
 }
 
-function describe(command: string) {
+function describe(command: string, mode: CalculatorMode) {
+  if (mode === 'probability') return '计算概率分布'
+  if (mode === 'scientific') return '算式求值'
   const expression = command.replace(/^\w+\s*=\s*/, '')
   const action = expression.match(/^(\w+)\s*[(\[]/)?.[1]
-  return action && steps[action] || (/^\(.*,/.test(expression) ? '标出点' : '计算或构造对象')
+  return action && steps[action] || (mode === 'cas' ? '符号计算' : /^\(.*,/.test(expression) ? '标出点' : '计算或构造对象')
 }
 
-const statusLabel = { ok: '已执行', failed: '失败', skipped: '未执行' }
+const statusLabel = { ok: '已执行', failed: '失败', skipped: '未执行', rolledBack: '已撤销' }
 
 export function CommandLog(props: {
-  label: string
+  mode: CalculatorMode
   rounds: CommandRound[]
   messages: ChatTurn[]
-  objectCount: number
-  preview: boolean
+  visibleCount: number
 }) {
   const viewport = createWindowSize()
   const [regularOpen, setRegularOpen] = makePersisted<boolean, Signal<boolean>>(createSignal(false), { name: 'aiggb.steps' })
   const [compactOpen, setCompactOpen] = createSignal(false)
   const compact = () => viewport.height <= 640
   const expanded = () => compact() ? compactOpen() : regularOpen()
-  const [copied, setCopied] = createSignal<CommandResult | number>()
+  const [copied, setCopied] = createSignal<CommandResult | CommandRound>()
   const prompts = createMemo(() => props.messages.filter(message => message.role === 'user'))
+  const action = () => modeDefinition(props.mode).submitLabel
   let copyTimer: number | undefined
   let highlighted: CommandResult | undefined
   onCleanup(() => window.clearTimeout(copyTimer))
 
-  async function copyText(text: string, token: CommandResult | number) {
-    await writeClipboard(text)
+  async function copyText(text: string, token: CommandResult | CommandRound) {
+    if (!await copyToClipboard(text)) return
     setCopied(token)
     window.clearTimeout(copyTimer)
     copyTimer = window.setTimeout(() => setCopied(undefined), 1400)
@@ -52,7 +55,7 @@ export function CommandLog(props: {
 
   function row(item: CommandResult, round: CommandRound) {
     function preview() {
-      if (!props.preview || round.archived || item.status !== 'ok') return
+      if (!props.visibleCount || round.archived || item.status !== 'ok') return
       highlighted = item
       highlightObjects(item.labels ?? [], item.command)
     }
@@ -68,7 +71,7 @@ export function CommandLog(props: {
       }} onMouseEnter={preview} onMouseLeave={clear} onFocusIn={preview} onFocusOut={clear}>
         <div>
           <div class="log-cmd-main">
-            <strong>{describe(item.command)}</strong>
+            <strong>{describe(item.command, props.mode)}</strong>
             <code>{item.command}</code>
           </div>
           <span class="row-end">
@@ -90,8 +93,10 @@ export function CommandLog(props: {
       <button class="log-head" type="button" aria-expanded={expanded() && props.rounds.length > 0}
         disabled={!props.rounds.length} onClick={() => compact() ? setCompactOpen(!compactOpen()) : setRegularOpen(!regularOpen())}>
         <Icon name="commands" />
-        <strong>{props.label === '算式' ? '计算步骤' : '作图步骤'}</strong>
-        <span class="log-count">{props.objectCount} 个对象</span>
+        <strong>{action()}步骤</strong>
+        <span class="log-count">{action() === '计算'
+          ? `${props.rounds.flatMap(round => round.batches).flat().length} 条记录`
+          : `${props.visibleCount} 个可见对象`}</span>
         <Show when={props.rounds.length}><Icon name="caret-down" /></Show>
       </button>
       <Show when={expanded() && props.rounds.length}>
@@ -113,11 +118,11 @@ export function CommandLog(props: {
                       onClick={(event) => {
                         event.preventDefault()
                         event.stopPropagation()
-                        void copyText(allCmds(), index())
+                        void copyText(allCmds(), round)
                       }}
                     >
-                      <Icon name={copied() === index() ? 'check' : 'copy'} />
-                      {copied() === index() ? '已复制' : '复制全部'}
+                      <Icon name={copied() === round ? 'check' : 'copy'} />
+                      {copied() === round ? '已复制' : '复制全部'}
                     </button>
                   </Show>
                 </summary>

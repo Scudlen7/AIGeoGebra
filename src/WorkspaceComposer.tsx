@@ -94,7 +94,7 @@ export function WorkspaceComposer(props: {
       <Show when={props.followUpHint}>
         <div class="followup-chip">
           <Icon name="sparkles" />
-          <span>继续针对当前图形提问或微调</span>
+          <span>可以继续提问，或补充条件修改解答</span>
           <button type="button" aria-label="收起提示" onClick={() => props.setFollowUpHint(false)}><Icon name="x" /></button>
         </div>
       </Show>
@@ -160,7 +160,7 @@ export function WorkspaceComposer(props: {
             </Show>
           </div>
           <button type="button" class="btn ghost thinking-toggle" aria-pressed={props.thinkingEnabled}
-            disabled={props.running} title="开启后释放模型深度思考能力；关闭可加快简单作图并使用低温度"
+            disabled={props.running} title="开启后让支持的模型深入推理，关闭可加快简单问题的回答"
             onClick={() => props.setThinkingEnabled(!props.thinkingEnabled)}>
             深度思考
           </button>

@@ -97,7 +97,7 @@ export function exportSvg() {
 }
 
 export function thumbnail() {
-  return renderBoardThumbnail(api, readNames(), exportPng)
+  return renderBoardThumbnail(api, isProbabilityBoard() ? readNames() : [...visibleObjectNames()], exportPng)
 }
 
 export function captureBoard(): string | null {
@@ -347,17 +347,23 @@ export function setKeyboardOnFocus(enabled: boolean) {
   }
 }
 
+export function visibleObjectNames() {
+  if (!api || isProbabilityBoard() || activeAppName === 'scientific') return new Set<string>()
+  return new Set(readNames().filter(name => api?.getVisible?.(name) !== false && api?.isDefined?.(name) !== false))
+}
+
+export function commandTargets(labels: string[], command: string) {
+  if (labels.length) return labels
+  const target = assignedLabel(command) ?? command.match(/^Set\w+[([]\s*([A-Za-z][A-Za-z0-9_]*)\s*,/)?.[1]
+  return target ? [target] : []
+}
+
 export function highlightObjects(labels: string[], command = '') {
   const preview = 'aiggb-command'
   api?.removeMultiuserSelections?.(preview)
-  if (!api?.addMultiuserSelection) return
-  if (!labels.length) {
-    const target = assignedLabel(command) ?? command.match(/^Set\w+[([]\s*([A-Za-z][A-Za-z0-9_]*)\s*,/)?.[1]
-    if (!target) return
-    labels = [target]
-  }
-  const names = new Set(readNames())
-  for (const label of labels) {
+  if (!api?.addMultiuserSelection || (!labels.length && !command)) return
+  const names = visibleObjectNames()
+  for (const label of commandTargets(labels, command)) {
     if (names.has(label)) api.addMultiuserSelection(preview, '命令', '#016A71', label, false)
   }
 }

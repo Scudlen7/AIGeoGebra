@@ -22,8 +22,7 @@ export type ModeDefinition = {
   examples: string[]
   templates: ModeTemplate[]
   applet?: BoardOptions
-  submitLabel: string
-  logLabel: string
+  submitLabel: '作图' | '计算'
 }
 
 export const modeList: ModeDefinition[] = [
@@ -58,7 +57,6 @@ export const modeList: ModeDefinition[] = [
       showAlgebraInput: true,
     },
     submitLabel: '作图',
-    logLabel: '命令',
   },
   {
     id: '3d',
@@ -91,7 +89,6 @@ export const modeList: ModeDefinition[] = [
       showAlgebraInput: true,
     },
     submitLabel: '作图',
-    logLabel: '命令',
   },
   {
     id: 'probability',
@@ -125,7 +122,6 @@ export const modeList: ModeDefinition[] = [
       showAlgebraInput: false,
     },
     submitLabel: '计算',
-    logLabel: '命令',
   },
   {
     id: 'scientific',
@@ -158,7 +154,6 @@ export const modeList: ModeDefinition[] = [
       showAlgebraInput: true,
     },
     submitLabel: '计算',
-    logLabel: '算式',
   },
   {
     id: 'graphing',
@@ -182,7 +177,6 @@ export const modeList: ModeDefinition[] = [
     ],
     applet: { appName: 'graphing', showToolBar: true, showAlgebraInput: true },
     submitLabel: '作图',
-    logLabel: '命令',
   },
   {
     id: 'cas',
@@ -206,7 +200,6 @@ export const modeList: ModeDefinition[] = [
     ],
     applet: { appName: 'cas', showToolBar: true, showAlgebraInput: true },
     submitLabel: '计算',
-    logLabel: '算式',
   },
 ]
 
