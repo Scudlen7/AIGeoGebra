@@ -189,6 +189,24 @@ node tests/eval/compare.mjs --suite v3 --baseline ../aiggb-baseline
 
 在候选版目录设置可信的本地模型配置后，给最后三条命令加 `--live` 才会发起 **400 次付费作答**，每次可能包含多次请求。默认版旧卷数据直接取[上轮 CSV](agent-versions.csv)的 `candidate_*` 列。重跑需另存清单和文字复核，模型名称相同也无法保证服务端权重、缓存和负载相同。
 
+### 网速较慢时
+
+从标签直接联网复现时，前 168 份参考解通过，CAS 计算器在发题前连续三次加载超时。为复现实测的预加载方式，`main` 的比较脚本增加了 `--ggb-cache`。它只读取下面两份官方脚本，启动前验证 SHA-256，其他请求仍走网络。候选标签本身不含此选项。既不需要改动标签代码，也不会把脚本传入模型。
+
+以下假设主仓库目录名为 `AIGeoGebra`，已在主仓库运行 `npm ci`，并完成上面的工作树与依赖安装。从主仓库根目录运行。Windows PowerShell 下可用 `New-Item -ItemType Directory -Force eval-results/geogebra-5.4.931.2` 创建目录，并用 `curl.exe` 替换 `curl`。
+
+```bash
+mkdir -p eval-results/geogebra-5.4.931.2
+curl -fL --retry 3 -o eval-results/geogebra-5.4.931.2/web3d.js https://www.geogebra.org/apps/5.4.931.2/web3d/7589277FB6867135E5CC7D2D59F27070.cache.js
+curl -fL --retry 3 -o eval-results/geogebra-5.4.931.2/cas.js https://www.geogebra.org/apps/5.4.931.2/web3d/deferredjs/7589277FB6867135E5CC7D2D59F27070/2.cache.js
+cd ../aiggb-candidate
+node ../AIGeoGebra/tests/eval/compare.mjs --suite v3 --baseline ../aiggb-baseline --ggb-cache ../AIGeoGebra/eval-results/geogebra-5.4.931.2
+```
+
+比较脚本所在目录提供试题和执行器，当前工作目录提供候选版和本地配置。脚本会核对两个版本的执行器与判分器是否与脚本自带版本一致。上面的缓存命令只做参考解回放。独立检出标签后，200 份全部通过，逐题数值、坐标和 CAS 重载结果与首次验收一致。正式运行如已发送题目，切勿从头重复付费请求。
+
+### 统计字段与摘要
+
 [脱敏 CSV](agent-conclusions.csv) 使用 `baseline_*` 表示默认版，`candidate_*` 表示候选版。每行按题配对，`outcome` 是画板结果，`review=ok` 表示联合通过，`board-fail` 为画板未通过。其余文字扣分标签和统计列沿用[上一轮的字段定义](versions.md#怎样复现)。新加的 `stops`、`numeric_review`、`missing_review` 分别记录明确停止、数值矛盾复核、缺答补全。原始回答、调用记录与配置只在本地保存。
 
 | 校验项 | SHA-256 |

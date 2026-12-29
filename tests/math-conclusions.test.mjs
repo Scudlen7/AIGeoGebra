@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { hardMathCases } from './eval/hard-math-cases.mjs'
@@ -48,6 +49,17 @@ test('unknown papers and ambiguous live comparisons fail before a model request'
     assert.equal(run.status, 1)
     assert.match(run.stderr, reason)
   }
+})
+
+test('a corrupt GeoGebra script is rejected before opening a browser', async t => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'aiggb-'))
+  t.after(() => rm(dir, { recursive: true }))
+  await writeFile(resolve(dir, 'web3d.js'), 'not the pinned script')
+  const run = spawnSync(process.execPath, ['tests/eval/compare.mjs', '--suite', 'v3', '--ggb-cache', dir],
+    { encoding: 'utf8', timeout: 30000 })
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /Unexpected GeoGebra script: web3d.js/)
+  assert.equal(run.stdout, '')
 })
 
 test('public pairs contain only scores and counts and reuse all 200 previous results', async () => {
