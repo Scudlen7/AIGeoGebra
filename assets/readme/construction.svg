@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="318" viewBox="0 0 1080 318" fill="none">
+  <title>Construct a circle, add a point and measure the inscribed angle</title>
+  <style>
+    svg { --page: #f3f6fd; --ink: #141924; --edge: #244ff5; --guide: #8a9cbb; --point: #ff6426; }
+    @media (prefers-color-scheme: dark) {
+      svg { --page: #101829; --ink: #f0f5ff; --edge: #94afff; --guide: #7787a9; --point: #ff945e; }
+    }
+    text { fill: var(--ink); text-anchor: middle; font: italic 23px Georgia, serif; }
+    .cmd { font: 500 22px 'SFMono-Regular', Consolas, monospace; }
+    .edge { stroke: var(--edge); stroke-width: 2.6; }
+    .guide { stroke: var(--guide); stroke-dasharray: 5 6; stroke-width: 1.8; }
+  </style>
+  <defs>
+    <g id="circle">
+      <circle r="96" class="edge"/>
+      <path d="M-96 0H96" class="guide"/>
+      <circle r="4" fill="var(--ink)"/>
+      <text y="25">O</text>
+      <g fill="var(--edge)">
+        <circle cx="-96" r="5.5"/>
+        <circle cx="96" r="5.5"/>
+      </g>
+      <text x="-116" y="8">A</text>
+      <text x="116" y="8">B</text>
+    </g>
+    <g id="point">
+      <circle cx="48" cy="-83.1384" r="8" fill="var(--point)" stroke="var(--page)" stroke-width="2.5"/>
+      <text x="63" y="-95">P</text>
+    </g>
+    <path id="next" d="M-21 0h42m-9-9 9 9-9 9" stroke="var(--guide)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+  <rect width="1080" height="318" rx="22" fill="var(--page)"/>
+  <g transform="translate(180 139)">
+    <use href="#circle"/>
+    <text y="144" class="cmd">c1 = Circle(O, A)</text>
+    <use href="#next" x="180"/>
+  </g>
+  <g transform="translate(540 139)">
+    <use href="#circle"/>
+    <path class="guide" d="M0 0 48-83.1384"/>
+    <path d="M-48-83.1384A96 96 0 0 1 83.1384-48" stroke="var(--edge)" stroke-width="11" opacity=".16"/>
+    <use href="#point"/>
+    <text y="144" class="cmd">P = Point(c1)</text>
+    <use href="#next" x="180"/>
+  </g>
+  <g transform="translate(900 139)">
+    <use href="#circle"/>
+    <path class="edge" d="M-96 0 48-83.1384 96 0Z" fill="var(--edge)" fill-opacity=".10"/>
+    <path d="M-17 0v17H0" transform="translate(48 -83.1384) rotate(-30)" stroke="var(--point)" stroke-width="3"/>
+    <text x="30" y="-29" style="font-style:normal">90°</text>
+    <use href="#point"/>
+    <text y="144" class="cmd">Angle(A, P, B)</text>
+  </g>
+</svg>
