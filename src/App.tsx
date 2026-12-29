@@ -495,7 +495,7 @@ export function App(props: {
   const resizeConversation = (share: number) => setConversationShare(Math.min(MAX_SHARE, Math.max(MIN_SHARE, share)))
   const retryBoard = () => (workspaceReady() ? void loadBoard(activeMode()) : void loadWorkspace())
   const saveFile = (format: string) => void exportWorkspaceFile(format, shownName(), () => {
-    captureWorkspace()
+    if (captureWorkspace()) scheduleSync()
     return activeSession()
   }, messagesEl, exportOptions().some(item => item.format === 'PNG'))
 
