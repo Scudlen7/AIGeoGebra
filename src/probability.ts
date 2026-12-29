@@ -164,6 +164,24 @@ function distributionCall(expression: string, resolveValue?: ValueResolver) {
   }
 }
 
+export function quantileEvidence(command: string, value: string | null, read: (expression: string) => number) {
+  if (!command.startsWith('Inverse') || !value || !/^\d+$/.test(value)) return ''
+  const call = distributionCall(command.replaceAll('[', '(').replaceAll(']', ')'))
+  if (!call?.discrete || call.values.length !== 1 || call.cumulative !== null) return ''
+  const k = Number(value)
+  const name = call.name === 'InverseBinomial' ? 'BinomialDist' : call.name.slice('Inverse'.length)
+  // Only use a known distribution name and parsed numbers in the read-only query.
+  const cdf = (x: number) => x < 0 ? 0 : read(name + '(' + call.parameters + ',' + x + ',true)')
+  try {
+    const lower = cdf(k - 1)
+    const upper = cdf(k)
+    if (0 <= lower && lower < call.values[0] && call.values[0] <= upper && upper <= 1) {
+      return 'P(X≤' + (k - 1) + ')=' + lower + '，P(X≤' + k + ')=' + upper
+    }
+  } catch { /* A missing CDF must not invalidate the executed quantile. */ }
+  return ''
+}
+
 function subtraction(expression: string) {
   let depth = 0
   for (let index = 0; index < expression.length; index += 1) {

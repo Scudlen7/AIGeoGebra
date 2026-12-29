@@ -97,6 +97,26 @@ test('trial values in a threshold check do not override the final reading', asyn
   assert.ok(answerConflicts('所以最小值为 $k=5$。', board).length)
 })
 
+test('discrete quantiles provide both CDF bounds using only finite, reconstructed inputs', async () => {
+  const { quantileEvidence } = await loadTs('src/probability.ts')
+  const calls = []
+  const read = expression => {
+    calls.push(expression)
+    return calls.length === 1 ? 0.6875 : 0.9375
+  }
+  const summary = quantileEvidence('InverseBinomial[4, 1/2, 0.9]', '3', read)
+  assert.deepEqual(calls, ['BinomialDist(4,0.5,2,true)', 'BinomialDist(4,0.5,3,true)'])
+  assert.match(summary, /0\.6875.*0\.9375/)
+  for (const command of ['InverseNormal(0,1,0.9)', 'InversePoisson(3,Delete(A))',
+    'InversePoisson(3,0.9)+1', 'InversePoisson(1/0,0.5)', 'InverseBinomial(4,0.5)']) {
+    assert.equal(quantileEvidence(command, '1', read), '')
+  }
+  assert.equal(calls.length, 2)
+  assert.equal(quantileEvidence('InversePoisson(3,0.9)', '?', read), '')
+  assert.equal(quantileEvidence('InversePoisson(3,0.9)', '4', () => NaN), '')
+  assert.equal(quantileEvidence('InversePascal(3,0.5,0.9)', '4', () => { throw Error('read') }), '')
+})
+
 test('direct readings, aliases and conflicting arithmetic are checked as complete expressions', async () => {
   const { answerConflicts } = await loadTs('src/answer-check.ts')
   for (const answer of [

@@ -10,6 +10,12 @@ const { runTurn } = await loadTs('src/chat.ts', { mocks: {
   `,
 } })
 
+test('numeric justifications need measurements and constructed planes must satisfy their equations', async () => {
+  const { systemPrompt } = await loadTs('src/prompt.ts')
+  assert.match(systemPrompt('probability', []), /辅助概率.*实测/)
+  assert.match(systemPrompt('3d', []), /Plane.*不共线.*代回/)
+})
+
 const point = (command, value = '(1, 0)') => ({
   objects: [{ name: 'P', type: 'point', command, value }],
   results: [{ command, value, status: 'ok', labels: [], error: null }],

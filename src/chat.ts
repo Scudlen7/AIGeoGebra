@@ -9,6 +9,7 @@ import { authToken } from './pb'
 import { objectContext, systemPrompt } from './prompt'
 import { assistantText, toolMarkupStart } from './assistant-text'
 import { answerConflicts } from './answer-check'
+import { quantileEvidence } from './probability'
 import type { PersonalConnection } from './providers'
 import type { AngleUnit, CalculatorMode, ChatTurn, CommandResult, ConstructionReport, TurnActivity } from './types'
 
@@ -351,11 +352,10 @@ export async function runTurn(options: {
             const batchIndex = batchCount++
             options.onReport(rolledBack ? { ...effectiveReport, results: rolledBackResults(report.results) } : effectiveReport, batchIndex)
             toolError = ''
-            const okCount = effectiveReport.results.filter(item => item.status === 'ok').length
-            const failedIndex = effectiveReport.results.findIndex(item => item.status === 'failed')
-            const failedCount = effectiveReport.results.filter(item => item.status === 'failed').length
-            const warningCount = effectiveReport.warnings?.length ?? 0
             const audit = buildBatchAudit(effectiveReport, rolledBack)
+            const { failedCount } = audit
+            const failedIndex = failedCount ? effectiveReport.results.findIndex(item => item.status === 'failed') : -1
+            const warningCount = effectiveReport.warnings?.length ?? 0
             const clean = !failedCount && !warningCount && !audit.undefinedCount
             // End a loop of successful but identical reassignments with a final explanation.
             const previous = latestReport
@@ -378,7 +378,7 @@ export async function runTurn(options: {
               }
             }
             recent.unshift(...commands.slice().reverse())
-            if (okCount > 0) {
+            if (effectiveReport.results.some(item => item.status === 'ok')) {
               if (beforeXml) {
                 if (undoStack.length >= MAX_UNDO_SNAPSHOTS) undoStack.shift()
                 undoStack.push({
@@ -419,12 +419,20 @@ export async function runTurn(options: {
               emitActivity('thinking', `第 ${calls} 步${actionLabel}完成，正在核对并整理过程…`)
             }
             const context = objectContext(effectiveReport.objects, recent)
+            const api = clean && options.mode === 'probability' ? board.getApi?.() : null
+            const read = api?.getValue?.bind(api)
+            const bounds = read ? context.objects.flatMap(o => {
+              if (!o.command.startsWith('Inverse') || !commands.some(command => assignedLabel(command) === o.name)) return []
+              const evidence = quantileEvidence(o.command, o.value, read)
+              return evidence ? [o.name + '：' + evidence] : []
+            }) : []
             // Intermediate values can contradict the final board after a redefinition.
             const payload = clean && !context.omitted && context.objects.length
               ? { status: 'ok', hint: isGraphicsMode ? '已返回全部对象，视图会自动适配。仅补做缺项，否则直接据值作答。' : effectiveReport.hint }
               : { ...effectiveReport, audit }
             return {
               ...payload,
+              ...(bounds.length ? { quantileChecks: bounds } : {}),
               ...(fit && !recovery && !rollbackFailed ? { viewResult: fitView() } : {}),
               ...(recovery ? { recovery } : {}),
               ...(rollbackFailed ? { rolledBack: false } : {}),

@@ -77,6 +77,7 @@ ${listing}`
 ${drawingRules}
 ${measurementRule}
 - 仅三坐标点 A=(0,0,0)、二元曲面 f(x,y)=x^2+y^2、测量值运算及支持的命令。可用 Segment、Line、Plane、Cube(底面顺次三点)、Tetrahedron、PerpendicularLine、PerpendicularPlane、Vector、Circle、Midpoint。点到直线垂足用过点的垂面与直线 Intersect(直线,平面)。
+- Plane 用三个不共线的点，代回目标方程验算。如 z=ax+by+c 可取 (0,0,c)、(1,0,a+c)、(0,1,b+c)。用向量推导体积时核对次序，对混合积取绝对值。
 - pyr=Pyramid(A,B,C,D) 以 ABC 为底、D 为顶，自动生成各面，体积见 pyr 的 value。已有底面用 Pyramid(多边形,顶点或高度)，勿重复作底。Prism(A,B,C,D) 以 ABC 为底，D 定顶面，或 Prism(多边形,高度)。
 - Sphere(圆心,半径)、Cylinder(底面圆心,顶面圆心,半径)、Cone(底面圆心,顶点,半径)。
 - 运算先用 vol=Volume(pyr)、faceArea=Area(tri) 等取数值，再赋新名如 ratio=vol/faceArea。勿直接对立体做算术或使用独立算式、概率命令。
@@ -102,7 +103,7 @@ ${listing}`
   if (mode === 'probability') {
     return `你是概率计算助手，解释分布、区间、公式与结果，勿抄命令。
 ${calculationRules}
-- 每个结果只提交 名字=概率式，分布菜单、参数、区间和曲线自动更新，勿调用 setDistribution 或另作图。
+- 每个结果只提交 名字=概率式，分布菜单、参数、区间和曲线自动更新，勿调用 setDistribution 或另作图。解答引用的辅助概率也须同批实测，未测仅写符号关系。
 - 左尾 P(X≤k) 用 分布(参数,k,true)，离散点概率 P(X=k) 末项改 false。连续右尾用 1-分布(参数,k,true)，离散 P(X≥k) 用 1-分布(参数,k-1,true)。
 - 区间 [a,b] 用一条 分布(参数,b,true)-分布(参数,a,true)，离散下界改 a-1。正态也可用 Normal(均值,标准差,下界,上界)。分位数用逆命令(参数,左尾概率)，如 InverseNormal(0,1,0.95)。
 - 分布/逆命令及固定参数顺序（参数后按上式追加取值和小写布尔值，或左尾概率）
