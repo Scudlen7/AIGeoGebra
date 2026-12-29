@@ -246,6 +246,23 @@ test('Escape releases the form immediately and a delayed old response cannot ove
   assert.doesNotMatch(document.querySelector('.transcript').textContent, /old response/)
 })
 
+test('the calculator log counts every attempt before reload and across a follow-up', async () => {
+  const state = await mount({ user: { id: 'alice' }, initialMode: 'cas', draftId: 'draft-cas-count' })
+  const count = () => document.querySelector('.log-count').textContent
+  const first = await submit('first result', state)
+  first.onReport(report(['a=2']))
+  first.resolve('2')
+  await waitFor(() => state.saves.length === 1)
+  assert.equal(count(), '1 条记录')
+  const second = await submit('then add three', state)
+  second.onReport(report(['b=a+1', 'c=BAD()'], true))
+  assert.equal(count(), '3 条记录')
+  second.onReport(report(['c=b+2']))
+  second.resolve('5')
+  await waitFor(() => state.saves.length === 2)
+  assert.equal(count(), '4 条记录')
+})
+
 test('a command accepted by the calculator with an undefined value does not claim completion', async () => {
   const state = await mount({ initialMode: 'scientific' })
   const turn = await submit('divide by zero', state)

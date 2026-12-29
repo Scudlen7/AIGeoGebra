@@ -11,8 +11,16 @@ export function emptySession(): ModeSession {
   return { messages: [], input: '', report: null }
 }
 
+export function cleanCasSnapshot(xml: string) {
+  // GeoGebra can persist a rejected CAS input without a label or element, blocking later assignments on reload.
+  if (!xml.includes('<expression exp="') || !/<geogebra\b[^>]*\bapp="cas"/.test(xml)) return xml
+  return xml.replace(/<construction\b[^>]*>[\s\S]*?<\/construction>/, construction =>
+    construction.replace(/<expression exp="[^"]*"\s*\/>\s*(?=<(?:expression\b|command\b|\/construction>))/g, ''))
+}
+
 // GeoGebra rewrites window layout and zoom after mounting or fitting, even on a read-only visit.
 export function boardContent(xml: string) {
+  xml = cleanCasSnapshot(xml)
   const start = xml.indexOf('<construction')
   if (start < 0) return xml
   const settings = xml.slice(0, start)

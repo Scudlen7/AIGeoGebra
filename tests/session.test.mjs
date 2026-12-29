@@ -43,6 +43,14 @@ test('new sessions require a first message and derive a title while preserving e
   assert.equal(sessionTitle('三角形 ABC，A(0,0)、B(5,0)，作外接圆'), '外接圆 · △ABC A(0,0) B(5,0)')
 })
 
+test('opening a repaired CAS snapshot does not mark read-only history as edited', async () => {
+  const { boardContent } = await loadTs('src/session.ts')
+  const clean = '<geogebra app="cas"><construction><expression label="r" exp="1/30"/></construction></geogebra>'
+  const raw = clean.replace('<expression', '<expression exp="Simplify((u = 3, u = 2))"/>\n<expression')
+  assert.equal(boardContent(raw), boardContent(clean))
+  assert.notEqual(boardContent(raw), boardContent(clean.replace('1/30', '2/30')))
+})
+
 test('guest normalization preserves a full board snapshot alongside the latest log', async () => {
   const { normalizeSessions } = await loadTs('src/session.ts')
   const boardXml = '<geogebra><construction><element label="A"/><element label="manual"/></construction></geogebra>'

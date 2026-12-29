@@ -230,6 +230,23 @@ test('probability sync resolves existing numeric variables and tolerates reorder
   assert.deepEqual(fake.perspectives, ['B', 'B'], 'refresh the distribution selector and cumulative toggle after XML sync')
 })
 
+test('CAS capture and restore omit orphan expressions but retain labelled results and other modes', async () => {
+  const { fake } = await mount(undefined, 'cas')
+  const start = '<geogebra app="cas"><construction>'
+  const valid = '<expression label="a" exp="2"/><element type="symbolic" label="a"/></construction></geogebra>'
+  const broken = start + '<expression exp="Simplify((u = 3, u = 2))"/>\n' + valid
+  fake.xml = broken
+  assert.equal(board.captureBoard(), start + valid)
+  board.restoreBoard(broken)
+  assert.equal(fake.xml, start + valid)
+  const paired = start + '<expression exp="2"/><element type="symbolic" label="b"/>' + valid
+  board.restoreBoard(paired)
+  assert.equal(fake.xml, paired)
+  const other = broken.replace('app="cas"', 'app="geometry"')
+  board.restoreBoard(other)
+  assert.equal(fake.xml, other)
+})
+
 test('CAS returns exact values and stops on an undefined result', async () => {
   await mount(undefined, 'cas')
   const report = board.executeCommands(['a = 10/21', 'b = ?', 'c = 1'], 'cas')
