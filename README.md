@@ -136,6 +136,7 @@ npm run test:browser
 - `npm run test:math` 默认跳过在线测试。设置 `LIVE_GEOGEBRA=1` 可在真实画板上验证预设命令。设置 `LIVE_LLM=1` 会请求真实模型，可能产生费用。
 - `npm run eval:math` 在真实画板上回放 100 道题的参考解，不请求模型。[百题配对评测](tests/eval/benchmark.md)记录了执行反馈与自动纠错带来的通过率变化、耗时和 Token 用量。
 - `node tests/eval/compare.mjs` 回放第二套 100 题的参考解，默认不请求模型。[Agent 版本对比](tests/eval/versions.md)分别报告旧题回归和新题配对结果，另行核对文字解答与画板是否一致。
+- `node tests/eval/compare.mjs --suite v3` 回放第三套 100 题的参考解，默认不请求模型。[数学结论校验与停止策略](tests/eval/conclusions.md)对比 200 道旧题和 100 道新题的联合通过率、工具调用、Token 和耗时。
 
 </details>
 

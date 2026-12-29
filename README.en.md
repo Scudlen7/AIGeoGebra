@@ -138,6 +138,7 @@ npm run test:browser
 - `npm run test:math` skips online checks by default. Set `LIVE_GEOGEBRA=1` to run preset commands in real calculators. Setting `LIVE_LLM=1` sends requests to a live model and may incur charges.
 - `npm run eval:math` checks 100 reference solutions in real GeoGebra without calling a model. The [paired benchmark report (Chinese)](tests/eval/benchmark.md) compares success rates, latency and token use with and without automatic recovery.
 - `node tests/eval/compare.mjs` checks a second set of 100 reference solutions without model calls by default. The [agent version comparison (Chinese)](tests/eval/versions.md) separates regression results from paired results on new tasks and reviews explanations alongside the final constructions.
+- `node tests/eval/compare.mjs --suite v3` checks the third set of 100 reference solutions without model calls by default. The [answer verification and stopping policy report (Chinese)](tests/eval/conclusions.md) compares accuracy, tool calls, token use and latency on 200 regression tasks and 100 new paired tasks.
 
 </details>
 
