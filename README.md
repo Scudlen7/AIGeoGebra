@@ -134,6 +134,7 @@ npm run test:browser
 
 - `npm run test:integration` 需要将 `PB_BINARY` 指向 PocketBase 可执行文件。CI 使用 0.40.4。
 - `npm run test:math` 默认跳过在线测试。设置 `LIVE_GEOGEBRA=1` 可在真实画板上验证预设命令。设置 `LIVE_LLM=1` 会请求真实模型，可能产生费用。
+- `npm run eval:math` 在真实画板上回放 100 道题的参考解，不请求模型。[百题配对评测](tests/eval/benchmark.md)记录了执行反馈与自动纠错带来的通过率变化、耗时和 Token 用量。
 
 </details>
 

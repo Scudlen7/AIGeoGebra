@@ -72,6 +72,10 @@ npm run dev
 | `npm run test:browser` | 运行 Playwright 多视口（窄屏 + 桌面）浏览器 UI 回归测试 |
 | `npm run test:integration` | 启动隔离 PocketBase + 内存 SMTP 的端到端集成测试 |
 | `npm run test:math` | 可选：运行 6 模式 23 道真机数学验收（支持 `LIVE_GEOGEBRA=1` / `LIVE_LLM=1`） |
+| `node --test tests/math-eval.test.mjs tests/math-metrics.test.mjs` | 离线检查判分、题集指纹、请求用量和配对统计 |
+| `npm run eval:math` | 在真实 GeoGebra 回放 100 道参考解，需 Chromium 和网络，不用模型 |
+| `npm run eval:math -- --live --pilot` | 使用本地默认模型，在 3 道旧题上校准两组评测，会消耗 API 额度 |
+| `npm run eval:math -- --live` | [百题配对实测](tests/eval/benchmark.md)，200 次独立作答，每次可能发起多个付费请求 |
 
 GitHub Actions（`.github/workflows/ci.yml`）自动运行不依赖模型密钥的 `npm test`、`npm run build`、`npm run test:browser` 与 `npm run test:integration`。
 
