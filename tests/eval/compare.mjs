@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -8,18 +9,20 @@ import { createServer } from 'vite'
 import { openCalculator, runCase } from './run-case.mjs'
 import { summarize } from './metrics.mjs'
 
-const { values: { live, regression, baseline } } = parseArgs({ options: {
-  live: { type: 'boolean' }, regression: { type: 'boolean' }, baseline: { type: 'string' },
+const { values: { live, regression, baseline, suite: selected } } = parseArgs({ options: {
+  live: { type: 'boolean' }, regression: { type: 'boolean' }, baseline: { type: 'string' }, suite: { type: 'string' },
 } })
-assert.ok(!regression || !baseline, 'Regression uses the previously recorded v1 full arm')
+const paper = selected ?? (regression ? 'v1' : 'v2')
+assert.ok(['v1', 'v2', 'v3'].includes(paper), 'Unknown suite')
+assert.ok(!regression || !baseline, 'Regression uses the previously recorded full arm')
 assert.ok(!live || regression || baseline, 'Use --baseline <trusted old checkout> for a paired live run')
-const cases = (await import(regression ? './holdout.mjs' : './holdout-v2.mjs')).holdout
+const cases = (await import(paper === 'v1' ? './holdout.mjs' : './holdout-' + paper + '.mjs')).holdout
 const ids = cases.map(f => f.id)
 assert.equal(ids.length, 100)
 assert.equal(new Set(ids).size, ids.length)
 const roots = baseline ? { baseline: resolve(baseline), candidate: process.cwd() } : { candidate: process.cwd() }
 const started = new Date().toISOString()
-const suite = regression ? 'regression-v1' : 'holdout-v2'
+const suite = (regression ? 'regression-' : 'holdout-') + paper
 const dir = 'eval-results/' + started.replaceAll(':', '-') + '-' + suite + (live ? '-live' : '-reference')
 const version = createHash('sha256').update(JSON.stringify(cases, (_, v) => v instanceof RegExp ? v.source : v)).digest('hex')
 const source = async (root, path) => (await readFile(resolve(root, path), 'utf8')).replaceAll('\r\n', '\n')
@@ -29,6 +32,11 @@ async function runtimeHash(root) {
     const code = await source(root, file)
     if (file.startsWith('tests/')) assert.ok(code === await source('.', file), 'Grader or runner changed: ' + file)
     hash.update(code)
+  }
+  // Keep the published digest for revisions that predate the local answer check.
+  if (existsSync(resolve(root, 'src/answer-check.ts'))) {
+    hash.update(await source(root, 'src/answer-check.ts'))
+    hash.update(await source(root, 'src/probability.ts'))
   }
   return hash.digest('hex')
 }
