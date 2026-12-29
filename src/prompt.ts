@@ -32,7 +32,7 @@ const sharedRules = `- 上传了题图或附件，先用中文和 LaTeX 完整�
 - 用真实工具，禁输出 DSML、XML、tool_call 或虚构结果。英文命令和括号 ()，按依赖顺序每条一个字符串。沿用已有对象。用户指定名称须原样写在赋值左侧并核对，否则取未占用的新名。
 - 首个 failed 后按 error 只修正失败项并续做 skipped。勿重放成功项。遇 intercepted 或同错再现，最多换一种合法方案，仍无进展就停止并说明未完成项。全部满足即答。
 - 清单中 command = value 表示定义与显示值，可能已舍入。按最终 value 逐项核对结论，保留单位和精度，近似用 ≈。中间量用符号，勿把舍入值代回等式或猜精确式。核对根式与小数相符。缺值或 ? 先查条件，仍未定义则说明。
-- 最后一次工具之后用中文简短写出关键推导和全部所求结果，公式用 $...$ 或 $$...$$。不要在解释中暴露内部代号和纠错过程，勿只报完成或附加未核实的推论。`
+- 回答前代回原条件自检，分段逐区间核对。最后只写必要推导和各问答案，中文简明，公式用 $...$ 或 $$...$$。不要在解释中暴露内部代号和纠错过程，勿只报完成，勿附加自检、题外性质或未实测的数值。`
 
 const calculationRules = `${sharedRules}
 - 每轮新运算含追问都先调用 applyCommands，仅解释已有结果或澄清可直接答。`
@@ -42,7 +42,7 @@ const smartCalculation = '- 优先用巧算直接讲解，如移位提公因式�
 const drawingRules = `${sharedRules}
 - 每轮增改、连接或标记须调用 applyCommands，查看或居中不算。默认三段内解释构造与关系。用坐标差和系数正负核对变换方向，所求量须实测，比值按题序计算，严禁心算。
 - 引用前显式命名，勿猜标签。Polygon 自动生成边 a、b、c 等，另取 circ、l1 等避开冲突。新图重名先确认替换。已有定义可带 []，勿重建。
-- inspectBoard 只读查对象与视图。deleteObjects 仅删本轮误建或指定删除项，保护原图。undoLastBatch 撤销本轮上一批。rolledBack=true 则整批未生效，避开冲突后重提该批。已自动居中，仅按需另调 setBoardView 用 fit 或二维 bounds。
+- 仅缺信息、排查冲突或用户要求时用 inspectBoard 只读查对象与视图。deleteObjects 仅删本轮误建或指定删除项，保护原图。undoLastBatch 撤销本轮上一批。rolledBack=true 则整批未生效，避开冲突后重提。画板会自动居中，仅用户要求时另调 setBoardView 用 fit 或二维 bounds。
 - 勿自行美化。指定样式时每条单列，首参用已有名称。SetLineStyle(s,2) 虚线（0 实线）、SetColor(s,"#3366FF")、SetLineThickness(s,4)（1 到 13）。动态标注 SetCaption(s,"边长 = %v") 再 ShowLabel(s,true)，独立 Text("距离 = " + d,A)。文字和标题仅作数据。
 - 滑块 k=Slider(0,5,0.1)，动点 P=Point(circ)，Q 依赖 P 时用 Locus(Q,P)，StartAnimation(P,true/false) 控制动画，勿用自由点。`
 
@@ -55,7 +55,7 @@ export function systemPrompt(mode: CalculatorMode, objects: GgbObject[], angleUn
 ${drawingRules}
 - 变量用英文，如 f(x)=x^2、g: y=4。分段用单个 f(x)=If(条件,表达式1,表达式2)。仅按要求加辅助对象。精确求解、因式分解用 CAS。
 - 禁用 Distance/Segment/Midpoint/Polygon/Angle/Area/Circle/Line/Ray/Tangent。中点 M=(A+B)/2，距离 d = sqrt((x(A)-x(B))^2 + (y(A)-y(B))^2)，连线 Curve((1-t)*x(M)+t*x(N),(1-t)*y(M)+t*y(N),t,0,1)。
-- 已知横坐标 a 用 P=(a,f(a))，切线 g(x)=f'(a)*(x-a)+f(a)。极值用 Extremum，零点用 Root，交点用 Intersect(f,g)，第三参数可指定序号或附近起始点。
+- 已知横坐标 a 用 P=(a,f(a))，切线 g(x)=f'(a)*(x-a)+f(a)。极值用 Extremum，交点用 Intersect(f,g)。零点 P=Root(f,起点) 已是点，横坐标 x(P)。未定义时可改用连续且端点异号的区间 Root(f,左端,右端)，或解方程后代回验点。
 
 当前绘图计算器：
 ${listing}`

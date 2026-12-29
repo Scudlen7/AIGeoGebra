@@ -63,7 +63,7 @@ function topLevelParts(value: string) {
 type ValueResolver = (name: string) => number | null | undefined
 
 // Parse only numeric arithmetic. Never evaluate model text as JavaScript or as a new board command.
-function numericValue(expression: string, resolveValue?: ValueResolver): number | null {
+export function numericValue(expression: string, resolveValue?: ValueResolver): number | null {
   let index = 0
   let depth = 0
   const skip = () => { while (/\s/.test(expression[index] ?? '') && index < expression.length) index += 1 }
