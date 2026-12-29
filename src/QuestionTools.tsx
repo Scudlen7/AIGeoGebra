@@ -71,7 +71,7 @@ export function QuestionTools(props: {
         input.value = ''
       }} />
       <div class="input-actions">{actions()}</div>
-      <MenuButton class="compact-tools" label={listening() ? '停止录音或添加文件' : '添加文件或语音'}
+      <MenuButton class="compact-tools" label={!Speech ? '添加文件' : listening() ? '停止录音或添加文件' : '添加文件或语音'}
         trigger={<><Icon name={listening() ? 'mic' : 'plus'} /><span>{listening() ? '录音中' : '添加'}</span></>}>
         {actions()}
       </MenuButton>

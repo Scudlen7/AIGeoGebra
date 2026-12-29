@@ -124,6 +124,8 @@ const mocks = {
     export const setCoordinateSystem = () => {}
     export const setKeyboardOnFocus = () => {}
     export const highlightObjects = () => {}
+    export const visibleObjectNames = () => new Set()
+    export const commandTargets = labels => labels
     export const executeCommands = commands => { state.replays.push(commands); return state.replayResult || { results: [], objects: [], hint: '' } }
     export const restoreCommands = executeCommands
   `,
@@ -242,6 +244,32 @@ test('Escape releases the form immediately and a delayed old response cannot ove
   await waitFor(() => !document.querySelector('textarea').disabled)
   assert.match(document.querySelector('.transcript').textContent, /new response/)
   assert.doesNotMatch(document.querySelector('.transcript').textContent, /old response/)
+})
+
+test('a command accepted by the calculator with an undefined value does not claim completion', async () => {
+  const state = await mount({ initialMode: 'scientific' })
+  const turn = await submit('divide by zero', state)
+  const step = report(['r=1/0'])
+  step.results[0].value = '?'
+  turn.onReport(step)
+  turn.resolve('undefined')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  assert.match(document.querySelector('.result-status').textContent, /未定义/)
+})
+
+test('an undo updates the original batch without leaving a phantom result or a copy-all action', async () => {
+  const state = await mount()
+  const turn = await submit('undo a point', state)
+  const step = report(['A=(0,0)'])
+  turn.onReport(step, 0)
+  turn.onReport({ ...step, results: [{ ...step.results[0], status: 'rolledBack' }] }, 0)
+  turn.resolve('undone')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  document.querySelector('.log-head').click()
+  assert.equal(document.querySelectorAll('.log li').length, 1)
+  assert.equal(document.querySelector('.log-status').textContent, '已撤销')
+  assert.equal(document.querySelector('.log-copy-all'), null)
+  assert.equal(document.querySelector('.result-status'), null)
 })
 
 test('full XML retains earlier turns, successful commands before correction, and manual edits on restore', async () => {

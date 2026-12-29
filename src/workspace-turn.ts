@@ -78,7 +78,13 @@ export async function executeWorkspaceTurn(params: {
   let completed = false
 
   if (pending.length) params.onSaveTurnAttachments(turnIndex, pending)
-  params.onPatch({ messages: history, input: '', ...(id === 'scientific' ? { angleUnit: turnUnit } : {}) })
+  // Anchor legacy commands before a text-only follow-up changes the last turn.
+  const report = params.previousResults
+  params.onPatch({
+    messages: history, input: '',
+    ...(id === 'scientific' ? { angleUnit: turnUnit } : {}),
+    ...(report?.results.length && !report.timeline ? { report: { ...report, timeline: params.previousRounds } } : {}),
+  })
   params.onResetLive()
   params.onActivity({ phase: 'thinking', label: params.thinking ? '正在深度思考…' : '正在分析题目…', steps: [] })
   params.onThinkingOpen(true)
@@ -114,10 +120,10 @@ export async function executeWorkspaceTurn(params: {
         if (activity.phase === 'answering' && !params.hasUserToggledThinking()) params.onThinkingOpen(false)
       },
       onFinish: (meta) => { finishedMeta = meta },
-      onReport: (next) => {
+      onReport: (next, batchIndex = batches.length) => {
         if (!isCurrent() || signal.aborted) return
         const boardXml = captureBoard()
-        batches.push(next.results)
+        batches[batchIndex] = next.results
         params.onPatch({ report: { ...next, timeline: [{ turn, batches: [...batches] }, ...params.previousRounds], ...(boardXml ? { boardXml } : {}) } })
       },
     })
@@ -129,7 +135,7 @@ export async function executeWorkspaceTurn(params: {
     params.onPatch({
       messages: [...history, {
         role: 'assistant',
-        content: answer || (['scientific', 'probability', 'cas'].includes(id) ? '计算已完成。' : '作图已执行。'),
+        content: answer || '本轮未收到解答，请查看步骤记录或重试。',
         ...(reasoning ? { reasoning } : {}),
         ...(steps ? { steps } : {}),
         durationMs,

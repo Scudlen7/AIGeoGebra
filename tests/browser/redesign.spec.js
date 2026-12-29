@@ -99,6 +99,18 @@ test('public shares keep copy and read-only status accessible on a phone, includ
   await expect(page.getByRole('link', { name: '返回首页' })).toHaveAttribute('href', '/')
 })
 
+test('public calculation links offer a calculator and a working code copy action', async ({ page }) => {
+  await mockServices(page)
+  await page.route('http://pb.test/api/share/math', route => route.fulfill({ json: {
+    ...sampleSessions[0], mode: 'scientific', messages: [{ role: 'assistant', content: '```\nr = 800\n```' }],
+  } }))
+  await page.goto('/share/math')
+  await expect(page.getByRole('link', { name: '我也要算' })).toHaveAttribute('href', '/try?mode=scientific')
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copied = text } })
+  await page.locator('.code-copy-btn').click()
+  await expect.poll(() => page.evaluate(() => window.copied)).toBe('r = 800')
+})
+
 test('home rotation updates the example without moving the composer or overwriting a custom question', async ({ page }) => {
   await mockServices(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })

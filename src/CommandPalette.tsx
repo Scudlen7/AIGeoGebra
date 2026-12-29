@@ -107,8 +107,8 @@ export function CommandPalette(props: {
     for (const mode of modeList) {
       items.push({
         id: `new-${mode.id}`,
-        group: '新建数学会话',
-        label: `新建${mode.fullLabel}`,
+        group: loggedIn() ? '新建数学会话' : '切换数学模式',
+        label: `${loggedIn() ? '新建' : '切换到'}${mode.fullLabel}`,
         description: mode.shortDesc,
         icon: mode.icon,
         keywords: `${mode.id} ${mode.label} ${mode.fullLabel} new 新建`,

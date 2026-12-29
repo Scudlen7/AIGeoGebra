@@ -1035,7 +1035,7 @@
   .handout { display: block; color: #111; background: #fff; font-size: 12pt; overflow-wrap: anywhere; }
   .handout article { margin-block: 1em; }
   .handout .user { font-weight: 700; }
-  .handout .result-actions { display: none; }
+  .handout :is(.result-actions, button) { display: none; }
   .handout img { max-width: 100%; max-height: 65vh; object-fit: contain; break-inside: avoid; }
   .handout .katex-display { mask: none; font-size: 10pt !important; overflow: visible; }
   .handout .katex-display > .katex { white-space: normal; width: auto; }

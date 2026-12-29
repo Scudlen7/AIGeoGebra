@@ -77,6 +77,7 @@ async function mockServices(page, { showUsageReminder = false } = {}) {
           showAllObjects() { window.viewFitted = true },
           reset() { window.boardXml = '<geogebra><construction/></geogebra>' },
           getAllObjectNames() { return Array.from(window.boardXml.matchAll(/label="([^"]+)"/g), match => match[1]) },
+          getVisible(name) { return !window.boardXml.includes('label="' + name + '" hidden="true"') },
           addMultiuserSelection(id, title, color, label) { window.highlighted = label },
           removeMultiuserSelections() { window.highlighted = '' },
           getXML() { return window.boardXml },
@@ -713,6 +714,190 @@ test('long replies follow the bottom without pulling a reader away from earlier 
   await expect.poll(gap).toBeLessThan(2)
 })
 
+for (const [mode, command, formats] of [
+  ['scientific', 'r=2.5*10^3*3.2*10^(-1)', ['PDF', 'JSON']],
+  ['probability', 'p=Normal(0,1,1.96,true)', ['PNG', 'PDF', 'JSON']],
+  ['cas', 'r=1/3+1/7', ['PDF', 'JSON']],
+  ['geometry', 'A=(0,0)', ['PNG', 'SVG', 'PDF', 'JSON']],
+  ['graphing', 'f(x)=x^2', ['PNG', 'SVG', 'PDF', 'JSON']],
+  ['3d', 'A=(0,0,1)', ['PNG', 'PDF', 'JSON']],
+]) {
+  test(`${mode} offers only relevant result actions, steps and exports`, async ({ page }) => {
+    const state = await mockServices(page)
+    const drawing = ['geometry', 'graphing', '3d'].includes(mode)
+    const label = command[0]
+    const record = state.records[0]
+    record.mode = mode
+    record.messages.push({ role: 'assistant', content: mode === 'scientific' ? '结果为 800' : '已完成' })
+    record.report.boardXml = drawing ? xml(label) : xml(label).replace('/>', ' hidden="true"/>')
+    record.report.results = [{ command, status: 'ok', labels: [label], error: null }]
+    record.report.objects = [{ name: label }, { name: 'internal1' }, { name: 'internal2' }]
+    await page.goto('/workspace?session=geometry-a')
+    await signIn(page)
+    await expect(page.locator('.result-status')).toContainText(drawing ? '图形已绘制' : '计算已完成')
+    await expect(page.locator('.board-state')).toHaveCount(0)
+    const actions = page.locator('.result-actions')
+    await expect(actions.locator('button').filter({ hasText: '定位到画板图形' })).toHaveCount(drawing ? 1 : 0)
+    await expect(page.getByRole('button', { name: '图形居中适配' })).toHaveCount(drawing ? 1 : 0)
+    await expect(actions.getByRole('button', { name: '复制解答' })).toBeVisible()
+    await actions.getByRole('button', { name: '继续修改' }).click()
+    await expect(page.locator('#math-prompt')).toBeFocused()
+    if (drawing) {
+      await expect(page.locator('.log-head')).toContainText('1 个可见对象')
+      await actions.getByRole('button', { name: '定位到画板图形' }).click()
+      await expect.poll(() => page.evaluate(() => window.highlighted)).toBe(label)
+    } else {
+      await expect(page.locator('.followup-chip')).not.toContainText('图形')
+      await expect(page.locator('.log-head')).toContainText('计算步骤')
+      await expect(page.locator('.log-head')).toContainText('1 条记录')
+    }
+    await page.getByRole('button', { name: '导出', exact: true }).click()
+    const listed = async locator => (await locator.allTextContents()).map(text => text.match(/\(([A-Z]+)\)/)?.[1])
+    expect(await listed(page.locator('.exports .menu button'))).toEqual(formats)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+k')
+    const palette = page.getByRole('dialog', { name: '快捷命令面板' })
+    await expect(palette).toBeVisible()
+    expect(await listed(palette.getByRole('option', { name: /^导出/ }))).toEqual(formats)
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 390, height: 780 })
+    await page.getByRole('button', { name: '对话', exact: true }).click()
+    await expect(actions.getByRole('button', { name: '查看画板' })).toHaveCount(drawing ? 1 : 0)
+    if (drawing) {
+      await actions.getByRole('button', { name: '查看画板' }).click()
+      await expect(page.locator('.workspace')).toHaveAttribute('data-mobile', 'board')
+    }
+  })
+}
+
+test('locate follows visible objects from this reply only, including redefinitions and manual removal', async ({ page }) => {
+  const state = await mockServices(page)
+  const record = state.records[0]
+  const commands = [
+    ['A=(0,0)', ['A']], ['B=(1,1)', ['B']], ['A=(1,4)', []], ['StartAnimation(false)', []],
+  ]
+  record.messages = commands.flatMap(([command]) => [{ role: 'user', content: command }, { role: 'assistant', content: '好的' }])
+  record.report.timeline = commands.map(([command, labels], i) => ({
+    turn: i + 1, batches: [[{ command, status: 'ok', labels, error: null }]],
+  }))
+  await openGeometrySession(page)
+  const locate = page.getByRole('button', { name: '定位到画板图形' })
+  await expect(locate).toHaveCount(2)
+  await locate.last().click()
+  await expect.poll(() => page.evaluate(() => window.highlighted)).toBe('A')
+  await page.evaluate(next => window.editBoard(next), xml('A').replace('/>', ' hidden="true"/>'))
+  await expect(locate).toHaveCount(0)
+  await expect(page.locator('.result-status').filter({ hasText: '图形已绘制' })).toHaveCount(0)
+  await page.evaluate(next => window.editBoard(next), xml('B'))
+  await expect(locate).toHaveCount(1)
+  await expect(page.locator('article.assistant').nth(1)).toContainText('定位到画板图形')
+  await page.evaluate(next => window.editBoard(next), xml('C'))
+  await expect(locate).toHaveCount(0)
+})
+
+test('guest palette switches the actual calculator, keeps drafts separate and drops stale prompts', async ({ page }) => {
+  await mockServices(page)
+  await page.addInitScript(boardXml => {
+    const results = [{ command: 'A=(0,0)', status: 'ok', labels: ['A'], error: null }]
+    localStorage.setItem('aiggb.sessions', JSON.stringify({ geometry: {
+      messages: [{ role: 'user', content: '画 A' }, { role: 'assistant', content: '已画好' }],
+      report: { boardXml, results, objects: [], hint: '' },
+    } }))
+  }, xml('A'))
+  await page.goto('/try?mode=geometry')
+  await page.getByRole('button', { name: '继续修改' }).click()
+  await page.locator('#math-prompt').fill('未发送的几何问题')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox').fill('scientific')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/mode=scientific/)
+  await expect(page.locator('.workbench')).toHaveAttribute('data-mode', 'scientific')
+  await expect(page.locator('.followup-chip')).toHaveCount(0)
+  await expect(page.locator('#math-prompt')).toHaveValue('')
+  await page.locator('.modes').getByText('几何').click()
+  await expect(page.locator('#math-prompt')).toHaveValue('未发送的几何问题')
+  await expect(page.locator('.followup-chip')).toHaveCount(0)
+})
+
+test('guest menus omit unavailable sharing and speech input', async ({ page }) => {
+  await mockServices(page)
+  await page.addInitScript(() => {
+    window.SpeechRecognition = window.webkitSpeechRecognition = undefined
+  })
+  await page.setViewportSize({ width: 320, height: 760 })
+  await page.goto('/try?mode=scientific')
+  await page.getByRole('button', { name: '更多操作', exact: true }).click()
+  await expect(page.locator('.new-module .menu')).toContainText('导出会话数据')
+  await expect(page.locator('.new-module .menu')).not.toContainText(/分享|PNG|SVG/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.compact-tools > button')).toHaveAccessibleName('添加文件')
+})
+
+test('legacy commands stay on the original reply after a text-only follow-up and reload', async ({ page }) => {
+  const state = await mockServices(page)
+  await replyWithText(page)
+  state.records[0].messages.push({ role: 'assistant', content: '已画 A' })
+  state.records[0].report.results = [{ command: 'A=(0,0)', status: 'ok', labels: ['A'], error: null }]
+  await openGeometrySession(page)
+  const replies = page.locator('article.assistant')
+  await expect(replies.first()).toContainText('定位到画板图形')
+  await page.locator('#math-prompt').fill('这是什么意思？')
+  await page.locator('#math-prompt').press('Enter')
+  await expect(replies.last()).toContainText('请确认需要标注哪些顶点', { timeout: 30000 })
+  await expect.poll(() => state.records[0].messages.length).toBe(4)
+  await page.reload()
+  await expect(replies).toHaveCount(2)
+  await expect(replies.last()).not.toContainText('定位到画板图形')
+  await expect(replies.first()).toContainText('定位到画板图形')
+})
+
+test('scientific handouts print the answer without invoking the unsupported image API', async ({ page }) => {
+  const state = await mockServices(page)
+  state.records[4].messages.push({ role: 'assistant', content: '结果为 800' })
+  await page.goto('/workspace?session=calculator-a')
+  await signIn(page)
+  await expect(page.locator('.board-state')).toHaveCount(0)
+  await expect(page.locator('article.assistant')).toContainText('800')
+  await page.evaluate(() => {
+    window.__aiggb.getApi().getPNGBase64 = () => { throw new Error('No graphics view') }
+    window.print = () => { window.printed = document.querySelector('.handout').textContent }
+  })
+  await page.locator('.exports>.btn').click()
+  await page.getByRole('button', { name: /导出讲义/ }).click()
+  await expect.poll(() => page.evaluate(() => window.printed)).toContain('结果为 800')
+})
+
+test('a blocked clipboard does not report a successful copy', async ({ page }) => {
+  const state = await mockServices(page)
+  state.records[0].messages.push({ role: 'assistant', content: '解答' })
+  state.records[0].report.results = [{ command: 'A=(0,0)', status: 'ok', labels: ['A'], error: null }]
+  await openGeometrySession(page)
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Denied') } })
+  const copy = page.getByRole('button', { name: '复制解答' })
+  await copy.click()
+  await expect(page.getByText(/复制失败/)).toBeVisible()
+  await expect(copy).not.toContainText('已复制')
+  await page.locator('.log-head').click()
+  await page.locator('.log li .copy').click()
+  await expect(page.getByText(/复制失败/)).toHaveCount(2)
+})
+
+test('a failed last batch cannot be presented as a completed calculation', async ({ page }) => {
+  const state = await mockServices(page)
+  const record = state.records[4]
+  record.messages.push({ role: 'assistant', content: '请检查条件' })
+  const ok = { command: 'r=2', status: 'ok', labels: ['r'], error: null }
+  const failed = { command: 'BAD(1)', status: 'failed', labels: [], error: '语法错误' }
+  record.report.timeline = [{ turn: 1, batches: [[ok, failed]] }]
+  await page.goto('/workspace?session=calculator-a')
+  await signIn(page)
+  await expect(page.locator('article.assistant')).toContainText('请检查条件')
+  await expect(page.locator('article.assistant')).not.toContainText('计算已完成')
+  record.report.timeline[0].batches.push([ok])
+  await page.reload()
+  await expect(page.locator('.result-status')).toContainText('计算已完成')
+})
+
 test('command previews follow pointer and keyboard focus and leave the saved XML alone', async ({ page }) => {
   const state = await mockServices(page)
   state.records[0].report.results = [
@@ -906,6 +1091,7 @@ test('new drafts stay out of history until the first message, then save once wit
   expect(state.records).toHaveLength(5)
   const prompt = page.getByLabel('描述你的问题')
   const examples = page.getByText('试试示例问题', { exact: true })
+  await expect(page.getByRole('button', { name: '分享', exact: true })).toHaveCount(0)
   await expect(examples).toBeVisible()
   await expect(page.locator('.conversation form').getByRole('button', { name: /^当前模型/ })).toBeVisible()
   await prompt.fill('帮我画一个平行四边形')
@@ -919,6 +1105,7 @@ test('new drafts stay out of history until the first message, then save once wit
   await prompt.press('Enter')
   await expect(examples).toBeHidden()
   await expect(page).toHaveURL(/session=new-session$/)
+  await expect(page.getByRole('button', { name: '分享', exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.boardMounts)).toBe(mounts)
   expect(state.records).toHaveLength(6)
   expect(state.records[5]).toMatchObject({ name: '平行四边形', mode: 'geometry' })
@@ -931,6 +1118,19 @@ test('new drafts stay out of history until the first message, then save once wit
   await expect(page.locator('.transcript')).toContainText('帮我画一个平行四边形')
   await expect(page.locator('.transcript')).toContainText('请标注四个顶点')
   expect(state.records).toHaveLength(6)
+})
+
+test('the advertised Meta+Enter shortcut sends once and Escape is not advertised for entering focus', async ({ page }) => {
+  const state = await mockServices(page)
+  await replyWithText(page)
+  await openGeometrySession(page)
+  await page.locator('#math-prompt').fill('请画一个三角形')
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => state.records[0].messages.length).toBe(3)
+  await page.keyboard.press('Control+k')
+  const focus = page.getByRole('option', { name: /进入专注画板/ })
+  await expect(focus).toBeVisible()
+  await expect(focus).not.toContainText('Esc')
 })
 
 test('focus and fit use the existing board, Escape exits one layer at a time', async ({ page }) => {
@@ -1143,8 +1343,12 @@ test('rename, export, open a class link and render the shared board without writ
   await expect.poll(() => state.records[0].name).toBe('我的圆')
   await page.locator('.exports>.btn').click()
   const download = page.waitForEvent('download')
+  await page.evaluate(next => window.editBoard(next), xml('Latest'))
   await page.getByRole('button', { name: /导出会话数据/ }).click()
-  expect((await download).suggestedFilename()).toBe('我的圆.json')
+  const file = await download
+  expect(file.suggestedFilename()).toBe('我的圆.json')
+  expect(JSON.parse(await readFile(await file.path(), 'utf8')).report.boardXml).toBe(xml('Latest'))
+  await expect.poll(() => state.records[0].report.boardXml).toBe(xml('Latest'))
   const token = 'a'.repeat(48)
   await page.route('http://pb.test/api/sessions/geometry-a/share', route => route.fulfill({ json: { token } }))
   await page.getByRole('button', { name: '分享', exact: true }).click()
@@ -1154,7 +1358,7 @@ test('rename, export, open a class link and render the shared board without writ
   await page.evaluate(() => localStorage.clear())
   await page.goto('/share/' + token)
   await expect(page.getByRole('heading', { name: '我的圆' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.boardXml)).toBe(xml('A'))
+  await expect.poll(() => page.evaluate(() => window.boardXml)).toBe(xml('Latest'))
   await expect(page.locator('textarea')).toHaveCount(0)
 })
 

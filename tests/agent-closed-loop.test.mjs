@@ -251,6 +251,17 @@ test('multi-tool agent supports inspectBoard, deleteObjects, setBoardView with o
   assert.ok(!toolNames.includes('setBoardView'))
 })
 
+test('calculation progress and errors never claim to draw a figure', async () => {
+  for (const mode of ['probability', 'scientific', 'cas']) {
+    const state = await multiToolFixture([
+      { toolCalls: [{ name: 'applyCommands', args: { commands: ['BAD(1)'] } }] },
+      { text: '请检查条件。' },
+    ], { mode })
+    assert.doesNotMatch(state.activities.map(item => item.label).join(''), /作图/)
+    assert.match(state.answer, /计算尚未完成/)
+  }
+})
+
 test('applyCommands attaches structured recovery and intercepts repeated failing batches', async () => {
   const state = await multiToolFixture([
     { toolCalls: [{ name: 'applyCommands', args: { commands: ['BAD(1)', 'C=(1,2)'] } }] },

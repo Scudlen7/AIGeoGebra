@@ -1,4 +1,4 @@
-export type CommandStatus = 'ok' | 'failed' | 'skipped'
+export type CommandStatus = 'ok' | 'failed' | 'skipped' | 'rolledBack'
 
 export type CommandResult = {
   command: string

@@ -2,8 +2,10 @@ import { A, useParams } from '@solidjs/router'
 import './shared.css'
 import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { fromSessionRecord, sessionTime, type CloudSession } from '../api'
+import { assistantText } from '../assistant-text'
 import { mountBoard, resizeBoard, restoreBoard, restoreCommands, unmountBoard } from '../board'
 import { BoardLoading, Brand, ThemeButton } from '../Brand'
+import { copyCodeBlock } from '../clipboard'
 import { Icon } from '../Icon'
 import { renderMarkdown } from '../markdown'
 import { modeDefinition } from '../modes'
@@ -84,9 +86,11 @@ export function Shared() {
             <Icon name={copied() ? 'check' : 'copy'} /><span>{copied() ? '已复制' : '复制链接'}</span>
           </button>
         </Show>
-        <A class="btn" href={!data.error && data()?.session ? `/try?mode=${data()!.session.mode}` : '/try'}>
-          我也要画 <Icon name="arrow-right" />
-        </A>
+        <Show when={!data.error && data()?.session} fallback={<A class="btn" href="/try">开始试用 <Icon name="arrow-right" /></A>}>
+          {session => <A class="btn" href={`/try?mode=${session().mode}`}>
+            {modeDefinition(session().mode).submitLabel === '计算' ? '我也要算' : '我也要画'} <Icon name="arrow-right" />
+          </A>}
+        </Show>
       </header>
       <main class="page shared-page" id="main-content">
         <Show when={!data.error} fallback={
@@ -113,12 +117,12 @@ export function Shared() {
                 <Show when={updated}><p class="meta">最近更新：{sessionTime(updated)}</p></Show>
               </header>
               <Drawing data={session} />
-              <section class="shared-messages" aria-label="对话记录">
+              <section class="shared-messages" aria-label="对话记录" onClick={copyCodeBlock}>
                 <For each={session.messages}>{item => (
                   <article class={item.role}>
                     <strong>{item.role === 'user' ? '题目' : '数学助手'}</strong>
                     <Show when={item.role === 'assistant'} fallback={<p>{item.content}</p>}>
-                      <div class="md" innerHTML={renderMarkdown(item.content)} />
+                      <div class="md" innerHTML={renderMarkdown(assistantText(item.content))} />
                     </Show>
                   </article>
                 )}</For>
