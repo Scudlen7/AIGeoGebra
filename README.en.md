@@ -136,6 +136,7 @@ npm run test:browser
 
 - `npm run test:integration` expects `PB_BINARY` to point to a PocketBase executable. CI uses version 0.40.4.
 - `npm run test:math` skips online checks by default. Set `LIVE_GEOGEBRA=1` to run preset commands in real calculators. Setting `LIVE_LLM=1` sends requests to a live model and may incur charges.
+- `npm run eval:math` checks 100 reference solutions in real GeoGebra without calling a model. The [paired benchmark report (Chinese)](tests/eval/benchmark.md) compares success rates, latency and token use with and without automatic recovery.
 
 </details>
 

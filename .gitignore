@@ -166,4 +166,5 @@ vite.config.ts.timestamp-*
 
 # Browser acceptance artifacts
 test-results/
+eval-results/
 playwright-report/
