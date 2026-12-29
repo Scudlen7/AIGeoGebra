@@ -39,6 +39,8 @@ export type TurnActivity = {
 export type ChatTurn = {
   role: 'user' | 'assistant'
   content: string
+  interruption?: 'stopped' | 'failed'
+  attachmentCount?: number
   image?: string
   images?: string[]
   reasoning?: string

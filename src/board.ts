@@ -65,7 +65,11 @@ export function unmountBoard() {
   mountToken += 1
   cancelFit()
   window.clearTimeout(closeTimer)
-  api?.remove?.()
+  const previous = api
+  // The GWT drawer animation reads the applet on its final frame, even after DOM detachment.
+  if (previous?.remove && slot?.querySelector?.('.toolbar')) {
+    window.setTimeout(() => requestAnimationFrame(() => previous.remove?.()), 350)
+  } else previous?.remove?.()
   // GWT shares the first runtime iframe across applets.
   document.querySelectorAll?.<HTMLIFrameElement | HTMLScriptElement>('iframe#web3d,script[src$=".cache.js"]').forEach((node) => {
     if (node instanceof HTMLIFrameElement ? node !== document.querySelector('#web3d') : node.src.startsWith(location.origin + '/')) node.remove()

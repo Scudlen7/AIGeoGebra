@@ -121,6 +121,7 @@ export function Shared() {
                 <For each={session.messages}>{item => (
                   <article class={item.role}>
                     <strong>{item.role === 'user' ? '题目' : '数学助手'}</strong>
+                    <Show when={item.interruption}><small> 回答已中断，解答不完整</small></Show>
                     <Show when={item.role === 'assistant'} fallback={<p>{item.content}</p>}>
                       <div class="md" innerHTML={renderMarkdown(assistantText(item.content))} />
                     </Show>

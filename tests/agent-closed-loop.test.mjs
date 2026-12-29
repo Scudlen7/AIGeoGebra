@@ -251,6 +251,65 @@ test('multi-tool agent supports inspectBoard, deleteObjects, setBoardView with o
   assert.ok(!toolNames.includes('setBoardView'))
 })
 
+test('a trailing fit request uses the view tool without corrupting the construction log', async () => {
+  const apply = (...commands) => ({ toolCalls: [{ name: 'applyCommands', args: { commands } }] })
+  const state = await multiToolFixture([apply('area = Area(t1)', 'SetBoardView(fit)'), { text: '面积为 6。' }])
+  assert.deepEqual(state.executions, [['area = Area(t1)']])
+  assert.equal(state.fits, 1)
+  assert.equal(state.reports.length, 1)
+  const failed = await multiToolFixture([apply('BAD()', 'setBoardView(fit)'), { text: '未完成' }])
+  assert.equal(failed.fits, 0)
+  assert.match(failed.answer, /部分命令未成功/)
+  const view = await multiToolFixture([apply('setBoardView("fit")'), { text: '已居中' }])
+  assert.equal(view.fits, 1)
+  assert.equal(view.executions.length, 0)
+  assert.equal(view.reports.length, 0)
+})
+
+test('unverified calculation follow-ups get one chance to execute, not a second answer from memory', async () => {
+  for (const [mode, prompt, command] of [
+    ['scientific', '把刚才的结果加上 ln(e)，给出数值。', 's=r+ln(e)'],
+    ['cas', '以刚才两个根为上下限，对最初的多项式求定积分。', 'i=Integral(x^2-5*x+6,2,3)'],
+    ['probability', '改成至少六次的概率。', 'q=1-BinomialDist(10,0.5,5,true)'],
+  ]) {
+    const messages = [{ role: 'user', content: '第一题' }, { role: 'assistant', content: '前题已算出' }, { role: 'user', content: prompt }]
+    const state = await multiToolFixture([{ text: '结果为 123。' },
+      { toolCalls: [{ name: 'applyCommands', args: { commands: [command] } }] }, { text: '核对后的结果。' }], { mode, messages })
+    assert.deepEqual(state.executions, [[command]])
+    assert.equal(state.answer, '核对后的结果。')
+    assert.equal(state.requests.length, 3)
+    assert.doesNotMatch(JSON.stringify(state.requests[1].messages), /结果为 123/)
+    assert.ok(state.requests[1].messages.some(m => m.content === prompt))
+    assert.equal(state.requests[1].messages.at(-1).content, prompt)
+  }
+})
+
+test('calculator clarification and explanation stay text-only, and retries are bounded', async () => {
+  const run = (prompt, ...texts) => multiToolFixture(texts.map(text => ({ text })), {
+    mode: 'scientific', messages: [{ role: 'user', content: prompt }],
+  })
+  assert.equal((await run('算圆面积', '请提供半径或直径。')).requests.length, 1)
+  assert.equal((await run('只解释为什么，不要计算', '因为 ln(e) = 1。')).requests.length, 1)
+  assert.equal((await run('不用工具，只讲思路', '把 e 的对数化为 ln(e) = 1。')).requests.length, 1)
+  assert.equal((await run('1+1，直接给结果', '2', '2')).requests.length, 2)
+  const state = await run('计算 1 + 1', '结果为 2。', '1 + 1 = 2。')
+  assert.equal(state.requests.length, 2)
+  assert.match(state.answer, /未.*计算器.*验证/)
+  assert.equal(state.reports.length, 0)
+})
+
+test('a follow-up keeps the interruption boundary instead of feeding an unfinished formula as a valid result', async () => {
+  const messages = [
+    { role: 'user', content: '求解' },
+    { role: 'assistant', content: '$$f(x)=', interruption: 'stopped' },
+    { role: 'user', content: '只解释思路' },
+  ]
+  const state = await multiToolFixture([{ text: '先因式分解。' }], { mode: 'cas', messages })
+  const previous = state.requests[0].messages.find(message => message.role === 'assistant')
+  assert.match(previous.content, /中断/)
+  assert.doesNotMatch(previous.content, /f\(x\)=/)
+})
+
 test('calculation progress and errors never claim to draw a figure', async () => {
   for (const mode of ['probability', 'scientific', 'cas']) {
     const state = await multiToolFixture([

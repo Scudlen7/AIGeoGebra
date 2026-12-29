@@ -11,6 +11,16 @@ export function emptySession(): ModeSession {
   return { messages: [], input: '', report: null }
 }
 
+// GeoGebra rewrites window layout and zoom after mounting or fitting, even on a read-only visit.
+export function boardContent(xml: string) {
+  const start = xml.indexOf('<construction')
+  if (start < 0) return xml
+  const settings = xml.slice(0, start)
+    .replace(/<gui>[\s\S]*?<\/gui>|<size\b[^>]*\/>/g, '')
+    .replace(/<coordSystem\b[^>]*>/g, tag => tag.replace(/\s(?:[xyz]Zero|[xyz]?scale)="[^"]*"/g, ''))
+  return settings + xml.slice(start)
+}
+
 export function emptySessions(): SessionMap {
   return {
     geometry: emptySession(),
@@ -82,7 +92,8 @@ export function readDraft(owner: string, id: string): CloudSession | null {
 }
 
 export function writeDraft(owner: string, id: string, slot: CloudSession) {
-  localStorage.setItem(`aiggb.cloud.${owner}.draft.${id}`, JSON.stringify(slot))
+  const draft = slot.id ? { id: slot.id, mode: slot.mode } : slot
+  localStorage.setItem(`aiggb.cloud.${owner}.draft.${id}`, JSON.stringify(draft))
 }
 
 export function rememberBoard(owner: string, id: string) {

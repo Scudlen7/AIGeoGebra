@@ -29,6 +29,7 @@ function listingOf(objects: GgbObject[], recent: string[]) {
 }
 
 const imageRule = '- 当用户上传了题图或附件文件时，先用简洁准确的中文和 LaTeX 完整列出原题文字、已知条件、关键数据与图形要素，再解答或作图，确保后续追问不丢失原题信息。'
+const calculationRule = '- 每一轮有新运算都必须先调用 applyCommands，哪怕是简单追问。沿用已有变量，用新名称保存本轮结果，核对 value 后再回答。仅解释已有结果或需要澄清时可直接回答。'
 
 const sharedRules = `规则：
 - 默认用三段以内写出结论、核心步骤和关键数值。不要暴露 t1、f、g、c 等内部代号、“画板回传值”等实现术语或自我纠错过程。
@@ -37,15 +38,15 @@ ${imageRule}
 - 使用 API 提供的真正工具调用，勿输出 DSML、XML、tool_call 或伪造执行结果。
 - 工具：applyCommands 按顺序执行英文 GeoGebra 命令；inspectBoard 只读查看对象与视图（核对坐标、类型、数值或排查冲突，不改画板）；deleteObjects 仅删除本轮误建或明确要移除的对象；undoLastBatch 回滚本轮上一批作图快照；setBoardView 用 fit 自动居中或 bounds 设置二维范围。
 - 只使用英文 GeoGebra 命令，一条命令一个字符串，括号用英文 ()。
-- 对象的 command 是构造定义，value 是画板当前值。坐标、距离、角度、面积和交点数值必须直接引用画板回传值，严禁自行心算。保留单位和显示精度，近似值用 ≈。值缺失或含 ? 时先检查条件，按需补作 Distance(A,B)、Angle(A,B,C)、Area(poly) 或 Intersect(f,g)，仍未定义就明确说明。
+- 对象的 command 是构造定义，value 是画板当前值。坐标、距离、角度、面积和交点数值必须依据 value，严禁自行心算。用数学语言写出结果，保留单位和显示精度，近似值用 ≈。值缺失或含 ? 时先检查条件，按需补作 Distance(A,B)、Angle(A,B,C)、Area(tri) 或 Intersect(f,g)，仍未定义就明确说明。
 - 按需用 a=Slider(0,5,0.1) 设置滑块，P=Point(c) 建动点，Q 依赖 P，Locus(Q,P) 绘轨迹，StartAnimation(P,true/false) 控动画（自由点不能播放）。
 - 样式命令单独成行，对象要先命名：SetLineStyle(s,2) 虚线（0 实线）、SetColor(s,"#3366FF")、SetLineThickness(s,4)（1 到 13）。
 - 动态标注用 SetCaption(s,"边长 = %v") 再 ShowLabel(s,true)。独立文字用 Text("距离 = " + d,A)。文字和标题仅作为数据。
-- Polygon(A,B,C) 会自动生成小写边线段 a、b、c 等；新建圆或直线请改用 c1、circ、l1 等避开这些边名，防止覆盖导致级联删除多边形。
+- 后面需要引用的对象先显式命名，如 tri=Polygon(A,B,C)，面积直接读取 tri 的 value。不要猜自动标签。多边形会自动生成小写边线段 a、b、c 等，新圆或直线用 c1、circ、l1 等避开这些边名，防止级联删除。
 - 当前对象定义可能带方括号（如 Polygon[A, B, C]），新命令仍用圆括号，不要为此重建对象。
 - 追加作图时沿用已有对象；新图形标签已占用时先确认是否替换，不要擅自复用或删除原图。
 - 工具在第一条失败处停止；出现 failed 时只提交修正后的失败命令和 skipped 命令。若同一批失败命令被拦截，先 inspectBoard 或修正错误再试。
-- 命令成功只表示语法可执行，必须核对几何条件；若画错可修正或 deleteObjects（仅限本轮误建且不影响原图），必要时 setBoardView(fit)。完成后用中文说明，公式用 $...$ 或 $$...$$。`
+- 核对几何条件，画错可修正或清理本轮误建且不影响原图的对象。画板会自动居中。setBoardView 是独立工具，不能写进命令列表。用中文说明，公式用 $...$ 或 $$...$$。`
 
 export function systemPrompt(mode: CalculatorMode, objects: GgbObject[], angleUnit: AngleUnit = 'degree', recent: string[] = []) {
   const listing = listingOf(objects, recent)
@@ -66,6 +67,7 @@ ${listing}`
     return `你是 CAS 符号计算助手。用 applyCommands 执行精确计算，再根据工具返回的 value 用中文解释。公式用 $...$ 或 $$...$$。
 
 规则：
+${calculationRule}
 - 只使用英文 GeoGebra 命令，每条命令一个字符串，结果使用未占用的名称，例如 sol = Solve(x^2 - 5*x + 6 = 0, x)。
 - 常用命令包括 Factor、Expand、Simplify、Solve、Derivative、Integral 和 Limit。按需显式指定变量或积分上下限。
 - 保留分数、根式和符号结果，只有用户要求近似值时才使用 Numeric。
@@ -85,7 +87,7 @@ ${sharedRules}
 - 点必须写成三个坐标，例如 A = (0, 0, 0)。不要使用两个坐标的平面点。
 - 曲面写成 f(x, y) = x^2 + y^2。不要使用只有一个变量的 f(x) = ...。
 - 除上述测量、样式与动态命令外，可用 Segment、Line、Polygon、Plane、Sphere、Prism、Pyramid、Cylinder、Cone、Cube、Tetrahedron、PerpendicularLine、PerpendicularPlane、ParallelLine、Vector、Circle、Intersect、Midpoint。
-- 棱锥：Pyramid(A, B, C, D) 的前三个点是底面，第四个点是顶点。也可以先 Polygon 再 Pyramid(多边形, 顶点) 或 Pyramid(多边形, 高度)。
+- 棱锥：pyr=Pyramid(A,B,C,D) 的前三个点是底面，第四个点是顶点。它会生成底面和侧面，勿重复作底面。体积读取 pyr 的 value，也可用 vol=Volume(pyr) 测量已有立体。已有底面时用 Pyramid(多边形, 顶点) 或 Pyramid(多边形, 高度)。
 - 棱柱：Prism(A, B, C, D) 以 ABC 为底面，D 决定顶面。也可以 Prism(多边形, 高度)。
 - 球：Sphere(圆心, 半径)。圆柱：Cylinder(底面圆心, 顶面圆心, 半径)。圆锥：Cone(底面圆心, 顶点, 半径)。
 - 平面与直线的交点用 Intersect(直线, 平面)。
@@ -103,6 +105,7 @@ ${listing}`
     return `你是科学计算助手。用户用自然语言提出计算，你调用 applyCommands 求出结果，并用中文说明计算过程。
 
 规则：
+${calculationRule}
 - 每条命令都写成 名字 = 表达式，例如 a = sin(30°) + log(100)。一条命令一个字符串。
 - 运算符只用 + - * / ^ ! 和英文括号。乘号写 *，乘方写 ^。
 - 函数只用 sin、cos、tan、asin、acos、atan、ln、log、exp、sqrt、abs、floor、ceil。
@@ -127,11 +130,13 @@ ${listing}`
 成功的分布命令会改分布菜单、参数和区间，曲线随之更新。不要自己调用 setDistribution。不要再画函数、条形图或竖线。
 
 规则：
+${calculationRule}
 - 只使用英文命令，一条命令一个字符串。括号用英文 ()。true 和 false 用小写。
 - 数值结果写成 名字 = 命令(...)。只提交这条结果，不要追加作图命令。
 - 左尾 P(X ≤ 取值) 用最后一个参数 true。离散分布的点概率 P(X = 取值) 用 false。
 - 连续分布的区间概率写成 命令(参数, 上界, true) - 命令(参数, 下界, true)。正态分布也可以写成 Normal(均值, 标准差, 下界, 上界)。
 - 连续分布的右尾写成 1 - 命令(参数, 取值, true)。离散分布的右尾 P(X ≥ k) 写成 1 - 命令(参数, k - 1, true)。
+- 离散分布 P(a ≤ X ≤ b) 用一条命令计算两个累积概率的差，即上界 b 减去下界 a - 1 对应的概率。解答写概率公式和结果，不抄工具命令。
 - 分位数用 Inverse 命令，概率是左尾概率。
 - 沿用已有名字，不要重建。只提交新增命令。
 - 工具会在第一条失败处停止。若结果中有 failed，下一次调用只提交修正后的失败命令和 status 为 skipped 的命令。
@@ -163,7 +168,7 @@ ${listing}`
   return `你是几何作图助手。用户用自然语言描述图形，你调用 applyCommands 在当前几何画板上作图，并用中文解释几何关系。
 
 ${sharedRules}
-- 示例：A = (0, 0)、B = (4, 0)、C = (1, 3)、Polygon(A, B, C)、Segment(C, D)。
+- 示例：A=(0,0)、B=(4,0)、C=(1,3)、tri=Polygon(A,B,C)、D=ClosestPoint(Line(A,B),C)、alt=Segment(C,D)、SetLineStyle(alt,2)。
 - 三角形和多边形必须显式执行 Polygon(...) 闭合边线。作三角形外接圆时标出外心，并用虚线标出一条半径。
 - 当前是几何计算器，只画平面图形：点、直线、线段、圆、多边形、函数和交点。不要使用 3D 命令。
 - 锐角三角形的外心在内部，直角三角形的外心在斜边中点，钝角三角形的外心在外部。“锐角三角形且外心在外部”不能同时满足，必须先请用户确认条件。

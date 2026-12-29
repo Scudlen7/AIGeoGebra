@@ -7,7 +7,7 @@ export const mathCases = [
   { id: 'd1', mode: '3d', prompt: '画空间线段 A(0,0,0) 到 B(1,2,2)，线段命名为 s。', commands: ['A=(0,0,0)', 'B=(1,2,2)', 's=Segment(A,B)'], values: { s: 3 } },
   { id: 'd2', mode: '3d', prompt: '画空间点 A(0,0,0)、B(2,4,6) 及它们的中点 M。', commands: ['A=(0,0,0)', 'B=(2,4,6)', 'M=Midpoint(A,B)'], points: { M: [1, 2, 3] } },
   { id: 'd3', mode: '3d', prompt: '在 z=1 平面上画三角形 A(0,0,1)、B(4,0,1)、C(0,3,1)，多边形命名为 tri。', commands: ['A=(0,0,1)', 'B=(4,0,1)', 'C=(0,3,1)', 'tri=Polygon(A,B,C)'], values: { tri: 6 } },
-  { id: 'd4', mode: '3d', prompt: '画三棱锥，底面顶点 A(0,0,0)、B(3,0,0)、C(0,2,0)，顶点 D(0,0,3)，棱锥命名为 pyr。', commands: ['A=(0,0,0)', 'B=(3,0,0)', 'C=(0,2,0)', 'D=(0,0,3)', 'pyr=Pyramid(A,B,C,D)'], values: { pyr: 3 } },
+  { id: 'd4', mode: '3d', prompt: '画三棱锥，底面顶点 A(0,0,0)、B(3,0,0)、C(0,2,0)，顶点 D(0,0,3)，棱锥命名为 pyr，用 Volume 测量体积并命名为 vol。', commands: ['A=(0,0,0)', 'B=(3,0,0)', 'C=(0,2,0)', 'D=(0,0,3)', 'pyr=Pyramid(A,B,C,D)', 'vol=Volume(pyr)'], values: { pyr: 3, vol: 3 } },
   { id: 'd5', mode: '3d', prompt: '画过 A(0,0,0)、B(2,0,0)、C(0,2,0) 的平面和过 U(1,1,-1)、V(1,1,1) 的直线，交点命名为 P。', commands: ['A=(0,0,0)', 'B=(2,0,0)', 'C=(0,2,0)', 'U=(1,1,-1)', 'V=(1,1,1)', 'plane=Plane(A,B,C)', 'line=Line(U,V)', 'P=Intersect(line,plane)'], points: { P: [1, 1, 0] } },
   { id: 'p1', mode: 'probability', prompt: '标准正态分布，求 X≤1.96 的概率，结果命名为 p。', commands: ['p=Normal(0,1,1.96,true)'], values: { p: 0.9750021048517795 } },
   { id: 'p2', mode: 'probability', prompt: '标准正态分布，求 -1≤X≤2 的概率，结果命名为 p。', commands: ['p=Normal(0,1,2,true)-Normal(0,1,-1,true)'], values: { p: 0.8185946141203637 } },
