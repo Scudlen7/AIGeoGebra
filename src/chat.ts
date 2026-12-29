@@ -2,7 +2,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { stepCountIs, streamText, tool, type ModelMessage } from 'ai'
 import { z } from 'zod'
 import * as board from './board'
-import { hasFailure, hasUndefinedValue } from './board-exec'
+import { assignedLabel, hasFailure, hasUndefinedValue, normalizeCommand } from './board-exec'
 import { compactChatHistory } from './agent-context'
 import { modeDefinition } from './modes'
 import { authToken } from './pb'
@@ -72,17 +72,34 @@ function toolStartLabel(toolName: string | undefined, calls: number, action: str
 }
 
 function normalizeBatchFingerprint(commands: string[]) {
+  // Command names are case-insensitive, GeoGebra labels and quoted text are not.
   return commands
-    .map(command =>
-      command
-        .replace(/（/g, '(')
-        .replace(/）/g, ')')
-        .replace(/，/g, ',')
-        .replace(/：/g, ':')
-        .replace(/\s+/g, '')
-        .toLowerCase(),
-    )
+    .flatMap(normalizeCommand)
+    .map(command => command.replace(/"(?:\\.|[^"\\])*"|\b[A-Za-z]{2,}(?=\s*\()|\s+/g,
+      part => part.startsWith('"') ? part : part.trim().toLowerCase()))
     .join('\n')
+}
+
+function stalledRecovery(report: ConstructionReport, failedIndex: number, attempts: Map<string, number>) {
+  const failed = report.results[failedIndex]
+  // Redefinitions can lack labels, while style controls return labels without a value.
+  const touched = new Set(report.results.flatMap(item =>
+    item.status === 'ok' && item.value !== undefined ? [...item.labels, assignedLabel(item.command)] : []))
+  const unresolved = report.objects.filter(o => touched.has(o.name) && hasUndefinedValue(o.value)).map(o => o.name).sort()
+  if (!failed && !unresolved.length) {
+    attempts.clear()
+    return ''
+  }
+  const target = failed && assignedLabel(failed.command)
+  const values = report.objects.map(({ name, type, value }) => [name, type, value]).sort()
+  const key = JSON.stringify([target ?? failed?.command.split('(')[0], failed?.error, unresolved, values])
+  const count = (attempts.get(key) ?? 0) + 1
+  attempts.set(key, count)
+  // A rejected command can still be replaced by another construction before giving up.
+  if (count < (failed ? 3 : 2)) return ''
+  return failed
+    ? `${target ? '对象 ' + target + ' 的' : ''}命令多次执行失败`
+    : `对象 ${unresolved.join('、')} 仍未定义（?）`
 }
 
 function isThinkingToggleModel(modelId: string) {
@@ -165,6 +182,9 @@ export async function runTurn(options: {
   let boardRevision = 0
   const undoStack: UndoSnapshot[] = []
   const failedBatches = new Map<string, string>()
+  const recoveryAttempts = new Map<string, number>()
+  let stopReason = ''
+  let repeatedAssignments = 0
   const isGraphicsMode = options.mode === 'geometry' || options.mode === '3d' || options.mode === 'graphing'
   const actionLabel = modeDefinition(options.mode).submitLabel
   let toolError = ''
@@ -212,7 +232,8 @@ export async function runTurn(options: {
       abortSignal: options.signal,
       headers: token ? { 'X-PB-Token': token } : undefined,
       maxRetries: 1,
-      stopWhen: stepCountIs(MAX_AGENT_STEPS),
+      stopWhen: [stepCountIs(MAX_AGENT_STEPS), () => Boolean(stopReason)],
+      prepareStep: () => repeatedAssignments >= 2 ? { toolChoice: 'none' } : {},
       // Let the model clarify contradictory requirements, or correct a valid but wrong drawing.
       toolChoice: 'auto',
       tools: {
@@ -234,6 +255,7 @@ export async function runTurn(options: {
           }),
           execute: async ({ commands }) => {
             options.signal.throwIfAborted()
+            if (stopReason) return { intercepted: true, status: 'intercepted', error: stopReason }
             // Some models append the view tool to the GeoGebra input list.
             const fit = isGraphicsMode && /^\s*setBoardView\s*\(\s*(["']?)fit\1\s*\)\s*$/i.test(commands.at(-1) ?? '')
             if (fit) commands = commands.slice(0, -1)
@@ -242,6 +264,12 @@ export async function runTurn(options: {
             const fingerprint = `${boardRevision}::${normalizeBatchFingerprint(commands)}`
             const previousError = failedBatches.get(fingerprint)
             if (previousError !== undefined) {
+              if (recoveryAttempts.has(fingerprint)) {
+                stopReason = '重复提交同一失败批次，画板没有变化'
+                steps.push(stopReason + '，已停止自动修正')
+                return { intercepted: true, status: 'intercepted', error: stopReason }
+              }
+              recoveryAttempts.set(fingerprint, 1)
               steps.push(`第 ${calls} 步：拦截重复失败批次（${commands.length} 条命令），改为修正方案`)
               emitActivity('retrying', '已拦截重复失败命令，正在调整修正方案…')
               return {
@@ -281,13 +309,21 @@ export async function runTurn(options: {
             }
             const batchIndex = batchCount++
             options.onReport(rolledBack ? { ...effectiveReport, results: rolledBackResults(report.results) } : effectiveReport, batchIndex)
-            latestReport = effectiveReport
             toolError = ''
             const okCount = effectiveReport.results.filter(item => item.status === 'ok').length
             const failedIndex = effectiveReport.results.findIndex(item => item.status === 'failed')
             const failedCount = effectiveReport.results.filter(item => item.status === 'failed').length
             const warningCount = effectiveReport.warnings?.length ?? 0
             const audit = buildBatchAudit(effectiveReport, rolledBack)
+            const clean = !failedCount && !warningCount && !audit.undefinedCount
+            // End a loop of successful but identical reassignments with a final explanation.
+            const previous = latestReport
+            repeatedAssignments = clean && previous && previous.results.length === effectiveReport.results.length
+              && effectiveReport.results.every((item, i) => assignedLabel(item.command) && item.command === previous.results[i].command)
+              && JSON.stringify(previous.objects) === JSON.stringify(effectiveReport.objects) ? repeatedAssignments + 1 : 0
+            latestReport = effectiveReport
+            if (rolledBack || rollbackFailed || (!failedCount && !audit.undefinedCount)) recoveryAttempts.clear()
+            else stopReason = stalledRecovery(effectiveReport, failedIndex, recoveryAttempts)
             if (rolledBack) {
               failedBatches.set(fingerprint, '该批次触发了标签冲突与级联删除，已自动回滚')
               steps.push('自动回滚：检测到标签冲突触发级联删除，已恢复执行前画板快照')
@@ -323,7 +359,11 @@ export async function runTurn(options: {
                     .map(item => item.command),
                 }
               : undefined
-            if (recovery) {
+            if (stopReason) {
+              const label = `第 ${calls} 步：${stopReason}，已停止自动修正`
+              steps.push(label)
+              emitActivity('retrying', label)
+            } else if (recovery) {
               failedBatches.set(`${boardRevision}::${normalizeBatchFingerprint(commands)}`, recovery.error || '命令执行失败')
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令，${failedCount} 条失败，准备自动修正`)
               emitActivity('retrying', `第 ${calls} 步有 ${failedCount} 条命令失败，正在自动修正…`)
@@ -337,13 +377,17 @@ export async function runTurn(options: {
               steps.push(`第 ${calls} 步：执行 ${commands.length} 条命令（全部成功）`)
               emitActivity('thinking', `第 ${calls} 步${actionLabel}完成，正在核对并整理过程…`)
             }
+            const context = objectContext(effectiveReport.objects, recent)
+            // Intermediate values can contradict the final board after a redefinition.
+            const payload = clean && !context.omitted && context.objects.length
+              ? { status: 'ok', hint: effectiveReport.hint }
+              : { ...effectiveReport, audit }
             return {
-              ...effectiveReport,
-              audit,
+              ...payload,
               ...(fit && !recovery && !rollbackFailed ? { viewResult: fitView() } : {}),
               ...(recovery ? { recovery } : {}),
               ...(rollbackFailed ? { rolledBack: false } : {}),
-              ...objectContext(effectiveReport.objects, recent),
+              ...context,
             }
           },
         }),
@@ -394,7 +438,12 @@ export async function runTurn(options: {
               return { deleted: [], missing: names, warning: '当前画板环境不支持删除对象操作。', ...objectContext(board.listObjects(), recent) }
             }
             const { deleted, missing } = board.deleteObjects(names)
-            if (deleted.length > 0) boardRevision += 1
+            if (deleted.length > 0) {
+              boardRevision += 1
+              recoveryAttempts.clear()
+              repeatedAssignments = 0
+              stopReason = ''
+            }
             steps.push(deleted.length ? `清理对象：已删除 ${deleted.join('、')}` : `清理对象：未找到 ${missing.join('、')}`)
             return { deleted, missing, ...objectContext(board.listObjects(), recent) }
           },
@@ -454,6 +503,9 @@ export async function runTurn(options: {
                   }
                   undoStack.pop()
                   boardRevision += 1
+                  recoveryAttempts.clear()
+                  repeatedAssignments = 0
+                  stopReason = ''
                   const objects = board.listObjects()
                   options.onReport({ results: rolledBackResults(snap.results), objects, hint: '已撤销此批命令' }, snap.batchIndex)
                   latestReport = undefined
@@ -504,6 +556,17 @@ export async function runTurn(options: {
       }
     }
 
+    const finish = () => options.onFinish?.({
+      reasoning: trimReasoning(reasoning),
+      durationMs: Math.max(100, Date.now() - startedAt),
+      steps: [...steps],
+    })
+    if (stopReason) {
+      const notice = `${stopReason}，${actionLabel}尚未完成。已停止自动修正，请查看步骤记录。`
+      options.onText(notice)
+      finish()
+      return notice
+    }
     const finalText = (await result.text).trim() || text.trim()
     if (invalidText || toolMarkupStart(finalText) >= 0) {
       options.onText('')
@@ -544,11 +607,6 @@ export async function runTurn(options: {
       verification = '\n本轮尚无计算记录。请实际调用 applyCommands 执行本轮计算，沿用已有变量，按工具返回的 value 作答。若仅需解释或条件不足，直接说明。'
       continue
     }
-    const finish = () => options.onFinish?.({
-      reasoning: trimReasoning(reasoning),
-      durationMs: Math.max(100, Date.now() - startedAt),
-      steps: [...steps],
-    })
     if (hasFailure(latestReport ?? null)) {
       finish()
       return `${finalText}\n\n部分命令未成功，${actionLabel}尚未完成，请查看步骤记录。`.trim()
