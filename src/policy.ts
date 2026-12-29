@@ -73,18 +73,28 @@ function callName(command: string) {
   return command.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*\(/)?.[1] ?? null
 }
 
-function threeDProblem(command: string) {
+function threeDProblem(command: string, known: Set<string>, isNumeric?: (label: string) => boolean) {
   if (isSurface(command)) return null
 
   const point = pointParts(command)
-  if (point) {
+  if (point && point.length !== 1) {
     if (point.length === 3) return null
     return '3D 点需要三个坐标，例如 A = (0, 0, 2)。'
   }
 
   const name = callName(command)
   if (name && threeDCommandSet.has(name)) return null
-  return `3D 计算器只接受三个坐标的点、曲面 f(x, y) = ...，以及这些命令：${threeDCommands.join('、')}。`
+
+  const formula = command.match(/^\s*([A-Za-z]\w*)\s*=\s*([\w.()+*/^ -]+)$/)
+  const labels = formula?.[2].match(/[A-Za-z]\w*/g)
+  if (formula && labels && !/\w\s*\(/.test(formula[2])) {
+    if (known.has(formula[1]) || scientificReserved.has(formula[1]) || /^[xyz]$/.test(formula[1])) {
+      return '请用新的变量名保存计算结果。'
+    }
+    const invalid = labels.find(label => !known.has(label) || (isNumeric && !isNumeric(label)))
+    return invalid ? `${invalid} 不是已有数值，请先用 Volume、Area 或 Distance 测量。` : null
+  }
+  return `3D 计算器只接受三个坐标的点、曲面 f(x, y) = ...、已有测量值的运算，以及这些命令：${threeDCommands.join('、')}。`
 }
 
 const scientificFunctions = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'ln', 'log', 'exp', 'sqrt', 'abs', 'floor', 'ceil']
@@ -286,9 +296,9 @@ function probabilityProblem(command: string, known: Set<string>) {
 export function commandProblem(
   mode: CalculatorMode | undefined,
   command: string,
-  options?: { angleUnit?: AngleUnit; known?: Set<string>; enforceAngle?: boolean },
+  options?: { angleUnit?: AngleUnit; known?: Set<string>; enforceAngle?: boolean; isNumeric?: (label: string) => boolean },
 ) {
-  if (mode === '3d') return threeDProblem(command)
+  if (mode === '3d') return threeDProblem(command, options?.known ?? new Set(), options?.isNumeric)
   if (mode === 'scientific') {
     return scientificProblem(
       command,

@@ -266,6 +266,41 @@ test('a trailing fit request uses the view tool without corrupting the construct
   assert.equal(view.reports.length, 0)
 })
 
+test('a claimed construction needs execution even after inspection or fitting the view', async () => {
+  const prompt = '沿用三角形 ABC，连接重心 G 与顶点 A，求 AG 的精确长度，再把图形居中。'
+  const messages = [{ role: 'user', content: prompt }]
+  const claim = { text: '沿用已有三角形，已连接 AG 并将视图居中。画板回传 AG≈2.108185。' }
+  const commands = ['ag=Segment(A,G)', 'len=Distance(A,G)']
+  for (const extra of [[], [{ toolCalls: [{ name: 'inspectBoard', args: {} }] }],
+    [{ toolCalls: [{ name: 'setBoardView', args: { action: 'fit' } }] }]]) {
+    const state = await multiToolFixture([...extra, claim,
+      { toolCalls: [{ name: 'applyCommands', args: { commands } }] }, { text: '已连接 AG。' }], { messages })
+    assert.deepEqual(state.executions, [commands])
+    assert.equal(state.answer, '已连接 AG。')
+    assert.equal(state.requests.at(-2).messages.at(-1).content, prompt)
+    assert.doesNotMatch(JSON.stringify(state.requests.at(-2).messages), /2\.108185/)
+  }
+  for (const mode of ['geometry', 'graphing', '3d']) {
+    await assert.rejects(multiToolFixture([claim, claim], { mode, messages }), /未执行作图/)
+  }
+})
+
+test('drawing explanations, existing figures and contradictory requests do not cause duplicate work', async () => {
+  for (const [content, text] of [
+    ['只解释怎么连接 AG，不用作图。', '连接 A 和 G 即可。'],
+    ['如何连接 AG？', '选线段工具，依次点 A 和 G。'],
+    ['不要重新画图，连接 AG 的意义是什么？', '它在过顶点 A 的中线上。'],
+    ['画出边长为 1、2、4 的三角形。', '两边之和小于第三边，三角形不成立。'],
+    ['画一个锐角三角形，外心在三角形外。', '条件矛盾，请确认三角形的类型。'],
+    ['把视图居中', '请提供需要显示的范围。'],
+    ['连接 AG', '画板上已有线段 AG，无需重复绘制。'],
+  ]) {
+    const state = await multiToolFixture([{ text }], { messages: [{ role: 'user', content }] })
+    assert.equal(state.requests.length, 1)
+    assert.equal(state.answer, text)
+  }
+})
+
 test('unverified calculation follow-ups get one chance to execute, not a second answer from memory', async () => {
   for (const [mode, prompt, command] of [
     ['scientific', '把刚才的结果加上 ln(e)，给出数值。', 's=r+ln(e)'],
@@ -417,5 +452,6 @@ test('systemPrompt stays within 2700 chars for every mode and documents closed-l
       assert.match(prompt, /setBoardView/)
       assert.match(prompt, /Polygon.*a、b、c/)
     }
+    if (mode === 'graphing') assert.match(prompt, /禁用.*Midpoint.*\(A\+B\)\/2/)
   }
 })

@@ -518,10 +518,25 @@ export async function runTurn(options: {
       continue
     }
     if (toolError) throw new Error(toolError)
-    const needsCalculation = !isGraphicsMode && !calls && !inspectCalls && !deleteCalls
-      && !/为什么|怎么理解|只[需用]?(?:解释|说明|讲|文字)|(?:不[用要必]|无需)(?:调用|使用|计算|执行|求值|工具)/.test(options.messages.at(-1)?.content ?? '')
+    const question = options.messages.at(-1)?.content ?? ''
+    const shouldVerify = !calls && !deleteCalls && !undoCalls
+      && !/为什么|怎么理解|只[需用]?(?:解释|说明|讲|文字)|(?:不[用要必]|无需)(?:重新|再)?(?:调用|使用|计算|执行|求值|工具|作图|画|绘制)/.test(question)
+      && !/[?？]|请(?:提供|补充|确认|说明)|条件(?:不足|矛盾)|无法确定/.test(finalText)
+    const needsDrawing = isGraphicsMode && shouldVerify
+      && !/如何|怎么|是否|什么意义|意义是什么/.test(question)
+      && (/已(?:经|为你|在画板上)?(?:连接|绘制|画出|作出|标出|添加|构造|平移|更新)|绘制完成/.test(finalText)
+        || (/画出|绘制|作出|标出|连接|构造|添加|平移/.test(question)
+          && !/已有|已经存在|无需|不能|不成立|无法|不满足/.test(finalText)))
+    if (needsDrawing) {
+      options.onText('')
+      if (attempt === 1) throw new Error('本轮未执行作图，请检查画板后重新编辑原题或切换模型。')
+      steps.push('本轮尚无作图记录，正在核对画板')
+      emitActivity('retrying', '正在核对并补全作图步骤…')
+      verification = '\n本轮尚未作图。请核对现有对象，只用 applyCommands 补作缺失的图形，按实际返回结果回答。仅查看或居中不算作图。图形已存在或条件不足时直接说明。'
+      continue
+    }
+    const needsCalculation = !isGraphicsMode && shouldVerify && !inspectCalls
       && /[=≈]|(?:结果|答案|概率|数值|解集|面积).{0,15}\d|^[-+−$\s]*\d/.test(finalText)
-      && !/[?？]|请(?:提供|补充|确认|说明)|条件不足|无法确定/.test(finalText)
     if (needsCalculation && attempt === 0) {
       options.onText('')
       steps.push('本轮尚无计算记录，正在用计算器核对')

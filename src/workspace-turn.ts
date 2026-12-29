@@ -160,7 +160,13 @@ export async function executeWorkspaceTurn(params: {
     if (!signal.aborted) {
       saveInterruption()
       const message = reason instanceof Error ? reason.message : '模型请求失败'
-      params.onError(images.length ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
+      if (/failed to fetch|networkerror|load failed|network connection.*lost/i.test(message)) {
+        params.onError(batches.length
+          ? '网络连接中断，已保留本轮执行记录。连接恢复后可以继续提问。'
+          : '网络请求未完成。请检查连接，恢复后可重新编辑原题。')
+      } else {
+        params.onError(images.length && !batches.length ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
+      }
     }
   } finally {
     window.clearInterval(timer)

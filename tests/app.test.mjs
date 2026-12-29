@@ -444,15 +444,30 @@ test('Escape preserves a partial answer and the already executed construction', 
 test('a disconnect before the first token leaves an editable question and no copyable empty reply', async () => {
   const state = await mount({ user: { id: 'alice' }, draftId: 'draft-error' })
   const turn = await submit('find the roots', state)
-  turn.reject(new Error('connection lost'))
+  turn.reject(new TypeError('Failed to fetch'))
   await waitFor(() => state.saves.length === 1)
   const reply = state.saves[0].messages.at(-1)
   assert.equal(reply.interruption, 'failed')
   assert.equal(reply.content, '')
+  assert.match(document.body.textContent, /网络.*重新编辑原题/)
+  assert.doesNotMatch(document.body.textContent, /Failed to fetch/)
   assert.match(document.querySelector('.transcript').textContent, /回答中断/)
   assert.equal(document.querySelector('[aria-label="复制解答"]'), null)
   button('重新编辑原题').click()
   assert.equal(document.querySelector('textarea').value, 'find the roots')
+})
+
+test('a disconnect after a tool call preserves the result and does not blame the image', async () => {
+  const state = await mount({ user: { id: 'alice' }, draftId: 'draft-step' })
+  button('模拟传图').click()
+  await waitFor(() => document.querySelectorAll('.composer .attachment-tile').length === 3)
+  const turn = await submit('draw a point', state)
+  turn.onReport(report(['A=(0,0)']))
+  turn.reject(new TypeError('NetworkError when attempting to fetch resource.'))
+  await waitFor(() => state.saves.length === 1)
+  assert.equal(state.saves[0].report.results[0].command, 'A=(0,0)')
+  assert.match(document.body.textContent, /网络.*保留.*继续提问/)
+  assert.doesNotMatch(document.body.textContent, /识图失败|NetworkError/)
 })
 
 test('a late mode load from the old account cannot replace the new account workspace', async () => {

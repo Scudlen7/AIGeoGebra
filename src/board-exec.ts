@@ -58,6 +58,7 @@ export function assignedLabel(command: string) {
 }
 
 function diagnose(
+  api: GgbApi,
   command: string,
   known: Set<string>,
   mode?: CalculatorMode,
@@ -79,6 +80,7 @@ function diagnose(
   const blocked = commandProblem(mode, command, {
     angleUnit: options?.angleUnit,
     known,
+    isNumeric: label => safeObjectType(api, label) === 'numeric',
     enforceAngle: options?.enforceAngle,
   })
   if (blocked) return blocked
@@ -172,7 +174,7 @@ function runOne(
     hasCascade: false,
   })
   if (!api) return fail('画板还没有准备好。')
-  const problem = diagnose(command, known, mode, options)
+  const problem = diagnose(api, command, known, mode, options)
   if (problem) return fail(problem)
 
   const assigned = assignedLabel(command)

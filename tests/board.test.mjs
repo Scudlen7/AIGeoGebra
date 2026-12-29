@@ -268,6 +268,20 @@ test('missing object arguments fail before evaluation without treating variables
   assert.ok(valid.results.every(r => r.status === 'ok'), JSON.stringify(valid.results))
 })
 
+test('3D measurement arithmetic accepts existing numbers without creating sliders or replacing geometry', async () => {
+  const { fake } = await mount(undefined, '3d')
+  for (const command of ['vcheck=3', 'areaOAM=2.25', 'A=(1,2,3)']) fake.evalCommand(command)
+  fake.getObjectType = name => name === 'A' ? 'point3d' : 'numeric'
+  const report = board.executeCommands(['ratio=vcheck/areaOAM', 'scaled=(2*ratio+vcheck)/3'], '3d')
+  assert.ok(report.results.every(result => result.status === 'ok'), JSON.stringify(report.results))
+  for (const command of ['r=vcheck/missing', 'r=A/2', 'A=vcheck/2', 'r=vcheck+Delete(A)',
+    'r=vcheck;Delete(A)', 'r=Normal(0,1,vcheck,true)', 'r=2+2', 'r=(1,2)']) {
+    assert.equal(board.executeCommands([command], '3d').results[0].status, 'failed', command)
+  }
+  assert.equal(fake.getCommandString('A'), 'A=(1,2,3)')
+  assert.equal(fake.getAllObjectNames().includes('r'), false)
+})
+
 test('drawing controls use validated API calls, including on command replay', async () => {
   const { fake } = await mount()
   const calls = []
