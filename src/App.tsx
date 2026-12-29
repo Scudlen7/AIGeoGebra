@@ -21,9 +21,10 @@ import { captureBoard, commandTargets, fitBoard, highlightObjects, listObjects, 
 import { hasFailure, hasUndefinedValue } from './board-exec'
 import { createConfirmation } from './confirmation'
 import { isCalculatorMode, modeDefinition } from './modes'
+import { probabilitySelection } from './probability'
 import { authUser, loggedIn, pb } from './pb'
 import { fetchProviders, personalModels, preferredModel } from './providers'
-import { emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readDraft, readPendingCloud, readPendingSession, rememberBoard, sessionStorageKey, writeDraft, writePendingCloud } from './session'
+import { boardContent, emptySession, emptySessions, migrateLegacyStorage, modeStorageKey, normalizeSessions, readDraft, readPendingCloud, readPendingSession, rememberBoard, sessionStorageKey, writeDraft, writePendingCloud } from './session'
 import type { AngleUnit, CalculatorMode, CommandRound, ModeSession, SessionMap, TurnActivity } from './types'
 
 const MIN_SHARE = 30
@@ -113,6 +114,7 @@ export function App(props: {
   let turnGeneration = 0
   let loadedOwner = ''
   let loadedMode: CalculatorMode | null = null
+  let initialXml: string | null = null
   let stopBoardChanges: (() => void) | undefined
   let snapshotTimer: number | undefined
   let syncTimer: number | undefined
@@ -168,7 +170,9 @@ export function App(props: {
     if (modeDefinition(activeMode()).submitLabel === '计算') status = '计算已完成'
     if (last?.some(item => item.status !== 'ok')) status = '部分步骤未完成'
     else if (last?.some(item => hasUndefinedValue(item.value))) status = '存在未定义的结果'
-    return { labels, status }
+    const distribution = activeMode() === 'probability' && boardReady() && round === rounds()[0]
+      && status === '计算已完成' && Boolean(probabilitySelection(commands.map(item => item.command))?.interval)
+    return { labels, status, distribution }
   }
   const attachmentsAt = (turnIndex: number, target = activeMode()) => {
     const saved = turnAttachments()[target]
@@ -202,18 +206,20 @@ export function App(props: {
     if (!boardReady() || loadedMode !== activeMode() || loadedOwner !== owner) return
     const xml = captureBoard()
     const previous = owner ? cloudSlots()[activeMode()]?.report : sessions()[activeMode()]?.report
-    if (!xml || xml === previous?.boardXml) return
+    const before = previous?.boardXml ?? initialXml
+    if (!xml || xml === before || (before && boardContent(xml) === boardContent(before))) return
     const next = { results: [], hint: '', ...previous, objects: listObjects(), boardXml: xml }
     if (owner !== ownerId()) {
       if (!owner) return patchSession(activeMode(), { report: next })
       try {
         const slot = { ...cloudSlots()[activeMode()], report: next }
-        if (props.draftId) writeDraft(owner, props.draftId, slot)
+        if (props.draftId && !slot.id) writeDraft(owner, props.draftId, slot)
         else writePendingCloud(owner, activeMode(), slot)
       } catch { /* Retain snapshot until detached. */ }
       return
     }
     patchWorkspace(activeMode(), { report: next })
+    return true
   }
 
   function scheduleSync(target = activeMode()) {
@@ -224,7 +230,7 @@ export function App(props: {
 
   function syncCloud(target = activeMode(), leaving = false) {
     const owner = ownerId()
-    if (!owner || !pendingModes()[target]) return Promise.resolve()
+    if (!owner || !pendingModes()[target] || (running() && !leaving)) return Promise.resolve()
     const slot = cloudSlots()[target]
     return syncCloudSlot({
       target, leaving, owner, slot, revision: revisions.get(target) ?? 0, generation: cloudGeneration,
@@ -296,13 +302,16 @@ export function App(props: {
         }
       }
       if (target === 'geometry' && generation === loadGeneration) setCoordinateSystem(showAxes())
+      initialXml = captureBoard()
       loadedOwner = owner; loadedMode = target; setBoardReady(true)
       const canvas = host.querySelector('canvas:not([aria-hidden=true])')
       const observer = new ResizeObserver(() => scheduleFit())
       if (canvas) observer.observe(canvas)
       const stop = onBoardChange(() => {
         window.clearTimeout(snapshotTimer)
-        snapshotTimer = window.setTimeout(() => { if (generation === loadGeneration && owner === ownerId()) { captureWorkspace(); scheduleSync() } }, 250)
+        snapshotTimer = window.setTimeout(() => {
+          if (generation === loadGeneration && owner === ownerId() && captureWorkspace()) scheduleSync()
+        }, 250)
       })
       stopBoardChanges = () => { observer.disconnect(); stop() }
     } catch (reason) {
@@ -432,6 +441,12 @@ export function App(props: {
   }
 
   const setInput = (input: string) => { patchWorkspace(activeMode(), { input }); scheduleSync() }
+  function toggleUnit() {
+    const next = unit() === 'radian' ? 'degree' : 'radian'
+    if (!loggedIn()) setAngleUnit(next)
+    patchWorkspace('scientific', { angleUnit: next })
+    scheduleSync()
+  }
   const fillExample = (example: string) => { setInput(example); inputEl?.focus() }
   const attach = (files: File[]) => {
     if (attaching() || running()) return Promise.resolve()
@@ -465,11 +480,13 @@ export function App(props: {
   }
 
   const refreshView = () => requestAnimationFrame(() => { if (host?.isConnected && boardReady()) { resizeBoard(host.clientWidth, host.clientHeight); if (activeMode() === 'geometry') setCoordinateSystem(showAxes()) } })
+  function finishGuide() {
+    setGuide(-1)
+    setMobileView('chat')
+    queueMicrotask(() => inputEl?.focus())
+  }
   function nextGuideStep() {
-    if (guide() === TOUR_STEPS.length - 1) {
-      setGuide(-1)
-      return
-    }
+    if (guide() === TOUR_STEPS.length - 1) return finishGuide()
     setGuide(guide() + 1)
     setMobileView('board')
     refreshView()
@@ -577,7 +594,7 @@ export function App(props: {
               attachmentsAt={attachmentsAt} resultAt={resultAt} onPreview={setPreview} onFillExample={fillExample}
               onLocateBoard={(labels) => { setMobileView('board'); refreshView(); highlightObjects(labels) }}
               onFollowUp={() => { setMobileView('chat'); setFollowUpHint(true); queueMicrotask(() => { inputEl?.focus(); inputEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }) }} />
-            <WorkspaceComposer activeMode={activeMode()} unit={unit()} input={activeSession().input}
+            <WorkspaceComposer activeMode={activeMode()} unit={unit()} onToggleUnit={toggleUnit} input={activeSession().input}
               workspaceReady={workspaceReady()} boardReady={boardReady()} boardError={boardError()} running={running()}
               attaching={attaching()} draggingFiles={draggingFiles()} setDraggingFiles={setDraggingFiles}
               attachments={attachments()} error={error()} setError={setError} followUpHint={followUpHint()} setFollowUpHint={setFollowUpHint}
@@ -598,7 +615,7 @@ export function App(props: {
           onKeyDown={(e) => { const map: Record<string, number> = { ArrowLeft: conversationShare() - 2, ArrowRight: conversationShare() + 2, Home: MIN_SHARE, End: MAX_SHARE }; if (e.key in map) { resizeConversation(map[e.key]); e.preventDefault() } }} />
         <WorkspaceStage activeMode={activeMode()} visibleCount={visibleNames().size} boardReady={boardReady()} boardError={boardError()}
           workspaceReady={workspaceReady()} running={running()} showAxes={showAxes()} setShowAxes={setShowAxes} unit={unit()}
-          onToggleUnit={() => { const next = unit() === 'radian' ? 'degree' : 'radian'; if (!loggedIn()) setAngleUnit(next); patchWorkspace('scientific', { angleUnit: next }); scheduleSync() }}
+          onToggleUnit={toggleUnit}
           focused={focused()} onToggleFocus={toggleFocus} focusButtonRef={(el) => { focusButton = el }}
           keyboard={keyboard()} setKeyboard={setKeyboard} presentation={presentation()} setPresentation={setPresentation}
           softCanvas={softCanvas()} setSoftCanvas={setSoftCanvas} invertCanvas={invertCanvas()} setInvertCanvas={setInvertCanvas}
@@ -609,7 +626,7 @@ export function App(props: {
         <aside class="tour" data-step={guide()} aria-label="新手引导">
           <div class="tour-head"><span class="tour-dots" aria-hidden="true"><For each={TOUR_STEPS}>{(_, i) => <i classList={{ active: i() === guide() }} />}</For></span><small>{guide() + 1} / {TOUR_STEPS.length}</small></div>
           <p aria-live="polite">{TOUR_STEPS[guide()]}</p>
-          <div class="tour-actions"><button class="btn ghost" type="button" onClick={() => setGuide(-1)}>跳过</button><button class="btn" type="button" onClick={nextGuideStep}>{guide() === TOUR_STEPS.length - 1 ? '完成' : '下一步'}</button></div>
+          <div class="tour-actions"><button class="btn ghost" type="button" onClick={finishGuide}>跳过</button><button class="btn" type="button" onClick={nextGuideStep}>{guide() === TOUR_STEPS.length - 1 ? '完成' : '下一步'}</button></div>
         </aside>
       </Show>
       <Show when={sharing() && activeSession().id}>{(id) => <Share id={id()} close={() => setSharing(false)} />}</Show>

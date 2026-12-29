@@ -65,7 +65,9 @@ export async function executeWorkspaceTurn(params: {
   const { displayText, promptText, images } = buildAttachmentPayload(pending, params.input)
   if (!displayText || !modeDefinition(id).ready) return false
   const turnIndex = params.messages.length
-  const history: ChatTurn[] = [...params.messages, { role: 'user', content: displayText }]
+  const history: ChatTurn[] = [...params.messages, {
+    role: 'user', content: displayText, ...(pending.length ? { attachmentCount: pending.length } : {}),
+  }]
   const turn = history.filter((message) => message.role === 'user').length
   const batches: CommandRound['batches'] = []
   const startedAt = Date.now()
@@ -75,7 +77,6 @@ export async function executeWorkspaceTurn(params: {
   let streamedText = ''
   let streamedReasoning = ''
   let finishedMeta: { reasoning: string; durationMs: number; steps: string[] } | undefined
-  let completed = false
 
   if (pending.length) params.onSaveTurnAttachments(turnIndex, pending)
   // Anchor legacy commands before a text-only follow-up changes the last turn.
@@ -89,6 +90,17 @@ export async function executeWorkspaceTurn(params: {
   params.onActivity({ phase: 'thinking', label: params.thinking ? '正在深度思考…' : '正在分析题目…', steps: [] })
   params.onThinkingOpen(true)
   const timer = window.setInterval(() => { if (isCurrent()) params.onElapsed(Date.now() - startedAt) }, 200)
+  const saveInterruption = () => {
+    if (!isCurrent()) return
+    params.onPatch({
+      messages: [...history, {
+        role: 'assistant', content: streamedText, interruption: signal.aborted ? 'stopped' : 'failed',
+        ...(streamedReasoning.trim() ? { reasoning: streamedReasoning.trim() } : {}),
+        durationMs: Math.max(100, Date.now() - startedAt),
+      }],
+    })
+  }
+  signal.addEventListener('abort', saveInterruption, { once: true })
 
   try {
     const { runTurn } = await import('./chat')
@@ -143,28 +155,17 @@ export async function executeWorkspaceTurn(params: {
       input: '',
     })
     scheduleFit()
-    completed = true
   } catch (reason) {
     if (!isCurrent()) return true
     if (!signal.aborted) {
+      saveInterruption()
       const message = reason instanceof Error ? reason.message : '模型请求失败'
       params.onError(images.length ? '识图失败，请切换到支持图片和工具调用的模型。' + message : message)
     }
   } finally {
     window.clearInterval(timer)
-    if (isCurrent()) {
-      if (!completed && streamedText.trim()) {
-        params.onPatch({
-          messages: [...history, {
-            role: 'assistant',
-            content: streamedText,
-            ...(streamedReasoning.trim() ? { reasoning: streamedReasoning.trim() } : {}),
-            durationMs: Math.max(100, Date.now() - startedAt),
-          }],
-        })
-      }
-      params.onFinishTurn()
-    }
+    signal.removeEventListener('abort', saveInterruption)
+    if (isCurrent()) params.onFinishTurn()
   }
   return true
 }

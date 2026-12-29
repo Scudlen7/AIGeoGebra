@@ -496,7 +496,8 @@ test('the workspace keeps its title and example legible at 861px and the mobile 
   await expect(page.locator('.stage')).toBeVisible()
   await page.getByRole('button', { name: '下一步' }).click()
   await page.getByRole('button', { name: '完成' }).click()
-  await page.getByRole('button', { name: '对话', exact: true }).click()
+  await expect(input).toBeVisible()
+  await expect(input).toBeFocused()
   await expect(input).toHaveValue('保留这道题')
   expect(await page.evaluate(() => window.boardMounts)).toBe(1)
 })
@@ -763,12 +764,65 @@ for (const [mode, command, formats] of [
     await page.setViewportSize({ width: 390, height: 780 })
     await page.getByRole('button', { name: '对话', exact: true }).click()
     await expect(actions.getByRole('button', { name: '查看画板' })).toHaveCount(drawing ? 1 : 0)
+    if (mode === 'probability') {
+      await actions.getByRole('button', { name: '查看分布图' }).click()
+      await expect(page.locator('.workspace')).toHaveAttribute('data-mobile', 'board')
+      await expect(page.locator('.log-head')).toContainText('1 条记录')
+    }
     if (drawing) {
       await actions.getByRole('button', { name: '查看画板' }).click()
       await expect(page.locator('.workspace')).toHaveAttribute('data-mobile', 'board')
     }
   })
 }
+
+test('only the most recent probability interval offers the live distribution on mobile', async ({ page }) => {
+  const state = await mockServices(page)
+  const record = state.records[0]
+  record.mode = 'probability'
+  record.messages = ['左尾', '右尾', '只解释'].flatMap(content => [{ role: 'user', content }, { role: 'assistant', content: '好的' }])
+  record.report.timeline = ['p=Normal(0,1,1,true)', 'q=1-Normal(0,1,1,true)'].map((command, i) => ({
+    turn: i + 1, batches: [[{ command, status: 'ok', labels: [], error: null }]],
+  })).reverse()
+  await page.setViewportSize({ width: 360, height: 760 })
+  await page.goto('/workspace?session=geometry-a')
+  await signIn(page)
+  const replies = page.locator('.message-list .assistant')
+  await expect(page.getByRole('button', { name: '查看分布图' })).toHaveCount(1)
+  await expect(replies.nth(1)).toContainText('查看分布图')
+  for (const width of [320, 375, 390]) {
+    await page.setViewportSize({ width, height: 760 })
+    const row = await replies.nth(1).locator('.result-actions button').evaluateAll(buttons => buttons.map(button => button.offsetTop))
+    expect(new Set(row).size).toBe(1)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.getByRole('button', { name: '查看分布图' })).toHaveCount(0)
+})
+
+test('interrupted replies keep incomplete math collapsed and re-editing does not replace a draft', async ({ page }) => {
+  const state = await mockServices(page)
+  const record = state.records[0]
+  record.messages[0].attachmentCount = 1
+  record.messages.push({ role: 'assistant', content: '$$f(x)=', interruption: 'stopped' })
+  record.input = '另一道题'
+  await page.setViewportSize({ width: 360, height: 760 })
+  await page.goto('/workspace?session=geometry-a')
+  await signIn(page)
+  const edit = page.getByRole('button', { name: '重新编辑原题' })
+  const input = page.locator('#math-prompt')
+  await expect(edit).toBeDisabled()
+  await expect(page.getByText('已停止生成')).toBeVisible()
+  await expect(page.getByText(/原件未存入历史/)).toBeVisible()
+  await expect(page.getByText('$$f(x)=')).toBeHidden()
+  await page.getByText('查看未完成的解答').click()
+  await expect(page.getByText('$$f(x)=')).toBeVisible()
+  await input.clear()
+  await edit.click()
+  await expect(input).toHaveValue('几何甲的问题')
+  await expect(input).toBeFocused()
+  await expect(page.getByText('请重新添加附件')).toBeVisible()
+  await expect(page.locator('.message-list article')).toHaveCount(2)
+})
 
 test('locate follows visible objects from this reply only, including redefinitions and manual removal', async ({ page }) => {
   const state = await mockServices(page)
@@ -849,6 +903,20 @@ test('legacy commands stay on the original reply after a text-only follow-up and
   await expect(replies).toHaveCount(2)
   await expect(replies.last()).not.toContainText('定位到画板图形')
   await expect(replies.first()).toContainText('定位到画板图形')
+})
+
+test('PNG downloads use a blob and preserve the original bytes in embedded browsers', async ({ page }) => {
+  await mockServices(page)
+  await openGeometrySession(page)
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+Xw8J6AAAAABJRU5ErkJggg=='
+  await page.evaluate(data => { window.__aiggb.getApi().getPNGBase64 = () => data }, png)
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /导出图片/ }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('几何甲.png')
+  expect((await readFile(await file.path())).toString('base64')).toBe(png)
+  expect(file.url()).toMatch(/^blob:/)
 })
 
 test('scientific handouts print the answer without invoking the unsupported image API', async ({ page }) => {
@@ -1053,6 +1121,16 @@ test('scientific history restores its angle unit in a separate browser context',
   const degrees = page.getByRole('button', { name: '角度制（°）', exact: true })
   await expect(degrees).toBeEnabled()
   await degrees.click()
+  const radians = page.getByRole('button', { name: '弧度制（rad）', exact: true })
+  await page.setViewportSize({ width: 390, height: 760 })
+  await page.getByRole('button', { name: '画板', exact: true }).click()
+  await expect(page.getByRole('button', { name: '画板', exact: true })).toHaveCSS('background-color', 'rgb(33, 79, 245)')
+  await radians.hover()
+  await expect(radians).toHaveCSS('background-color', 'rgb(33, 79, 245)')
+  await page.getByRole('button', { name: '对话', exact: true }).click()
+  await page.getByRole('button', { name: '切换为角度' }).click()
+  await expect(page.locator('.conversation')).toContainText('当前单位为角度')
+  await page.getByRole('button', { name: '切换为弧度' }).click()
   await expect.poll(() => state.records.find(item => item.id === 'calculator-a').angleUnit).toBe('radian')
 
   const other = await browser.newContext({ baseURL: new URL(page.url()).origin })
@@ -1412,9 +1490,11 @@ test('mobile guests can attach multiple images and files, preview them in a moda
 test('the gallery filters topics and retains a pinned session', async ({ page }) => {
   const state = await mockServices(page)
   state.records[2].tags = ['立体几何']
+  state.records[0].thumbnail = '/design/orbit.svg'
   await page.goto('/login')
   await signIn(page)
   await page.getByRole('button', { name: '缩略图墙' }).click()
+  await expect(page.locator('.wall-featured .dashboard-session-media img')).toHaveCSS('object-fit', 'contain')
   await page.getByLabel('按题型筛选').selectOption('立体几何')
   await expect(page.locator('.wall>li')).toHaveCount(1)
   await page.getByRole('button', { name: '收藏置顶 空间题' }).click()

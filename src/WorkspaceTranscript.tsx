@@ -37,7 +37,7 @@ export function WorkspaceTranscript(props: {
   transcriptRef: (el: HTMLDivElement) => void
   messagesRef: (el: HTMLDivElement) => void
   attachmentsAt: (index: number) => ComposerAttachment[] | undefined
-  resultAt: (index: number) => { labels: string[]; status: string } | undefined
+  resultAt: (index: number) => { labels: string[]; status: string; distribution: boolean } | undefined
   onPreview: (state: AttachmentPreviewState) => void
   onFillExample: (example: string) => void
   onLocateBoard: (labels: string[]) => void
@@ -75,16 +75,35 @@ export function WorkspaceTranscript(props: {
             <article class={message.role}>
               <Show when={message.role === 'assistant'} fallback={
                 <>
-                  <Show when={props.attachmentsAt(index())}>{(items) => (
+                  <Show when={props.attachmentsAt(index())} fallback={
+                    <Show when={message.attachmentCount}><small>本轮有 {message.attachmentCount} 个附件，原件未存入历史</small></Show>
+                  }>{(items) => (
                     <AttachmentList items={items()} compact onPreview={(list, itemIndex) => props.onPreview({ items: list, index: itemIndex })} />
                   )}</Show>
                   <p>{message.content}</p>
                 </>
               }>
-                <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
+                <Show when={!message.interruption} fallback={
+                  <>
+                    <p class="meta" role="status">{message.interruption === 'stopped' ? '已停止生成' : '回答中断'}</p>
+                    <Show when={message.content}>
+                      <details class="thinking-box">
+                        <summary>查看未完成的解答</summary>
+                        <div class="thinking-body"><AssistantReply text={assistantText(message.content)} durationMs={message.durationMs} /></div>
+                      </details>
+                    </Show>
+                  </>
+                }>
+                  <AssistantReply text={assistantText(message.content)} reasoning={message.reasoning} steps={message.steps} durationMs={message.durationMs} />
+                </Show>
                 <div class="result-actions">
                   <Show when={props.resultAt(index())}>{result => <>
-                    <small class="result-status">{result().status}</small>
+                    <small class="result-status">{message.interruption ? '已保留执行记录' : result().status}</small>
+                    <Show when={result().distribution}>
+                      <span class="small-only"><button type="button" class="btn" onClick={() => props.onLocateBoard([])}>
+                        <Icon name="chart-bell" />查看分布图
+                      </button></span>
+                    </Show>
                     <Show when={result().labels.length}>
                       <button type="button" class="btn" onClick={() => {
                         props.onLocateBoard(result().labels)
@@ -92,13 +111,20 @@ export function WorkspaceTranscript(props: {
                         highlightTimer = window.setTimeout(() => highlightObjects([]), 1500)
                       }}><Icon name="crosshair" /><span class="wide-only">定位到画板图形</span><span class="small-only">查看画板</span></button>
                     </Show>
-                    <button class="btn ghost" type="button" disabled={props.running} onClick={props.onFollowUp}><Icon name="pencil" />继续修改</button>
+                    <Show when={!message.interruption}>
+                      <button class="btn ghost" type="button" disabled={props.running} onClick={props.onFollowUp}><Icon name="pencil" />继续修改</button>
+                    </Show>
                   </>}</Show>
-                  <button type="button" class="btn ghost result-copy" aria-label="复制解答" title="复制 Markdown / LaTeX" onClick={async () => {
+                  <Show when={message.interruption && props.messages[index() - 1]?.role === 'user'}>
+                    <button class="btn ghost" type="button" disabled={props.running || Boolean(props.input.trim())}
+                      onClick={() => props.onFillExample(props.messages[index() - 1].content)}><Icon name="pencil" />重新编辑原题</button>
+                    <Show when={props.messages[index() - 1].attachmentCount}><small>请重新添加附件</small></Show>
+                  </Show>
+                  <Show when={message.content}><button type="button" class="btn ghost result-copy" aria-label="复制解答" title="复制 Markdown / LaTeX" onClick={async () => {
                     if (!await copyToClipboard(assistantText(message.content))) return
                     props.onCopyReply(index())
                     toast('已复制解答内容', 'success')
-                  }}><Icon name={props.copiedReply === index() ? 'check' : 'copy'} /><span>{props.copiedReply === index() ? '已复制' : '复制解答'}</span></button>
+                  }}><Icon name={props.copiedReply === index() ? 'check' : 'copy'} /><span>{props.copiedReply === index() ? '已复制' : '复制解答'}</span></button></Show>
                 </div>
               </Show>
             </article>

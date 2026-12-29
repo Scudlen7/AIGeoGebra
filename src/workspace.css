@@ -130,7 +130,7 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.workbench .modes button:not(:disabled):hover, .workbench .mobile-work-tabs button:hover {
+.workbench .modes button:not(:disabled, .active):hover, .workbench .mobile-work-tabs button:not(.active):hover {
   background: var(--soft);
   color: var(--text);
 }
@@ -546,6 +546,8 @@
 .workbench .composer-send { width: 38px; padding: 0; }
 .workbench .composer-send .icon { transform: rotate(-90deg); }
 .key-hint { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.composer .unit-toggle { margin-left: 8px; padding: 3px 4px; background: none; border: 0; color: var(--accent); font-weight: 600; }
+.composer .unit-toggle:hover:not(:disabled) { text-decoration: underline; }
 
 /* Stage & Toolbar */
 .workbench .stage-tools { justify-content: flex-end; gap: 4px; padding-inline: 14px 8px; }
@@ -566,7 +568,7 @@
   background: var(--soft);
   color: var(--accent);
 }
-.workbench .stage-tools > .btn[aria-pressed=true] {
+.workbench .stage-tools > .btn.ghost[aria-pressed=true] {
   background: var(--primary);
   color: var(--on-action);
 }
@@ -945,6 +947,9 @@
   }
 }
 @container chat (max-width: 358px) {
+  .result-actions .btn { padding-inline: 9px; }
+  .result-actions .result-copy { width: 38px; height: 38px; padding: 0; }
+  .result-actions .result-copy span:not(.icon) { display: none; }
   .question-tools .input-actions { display: none; }
   .question-tools .compact-tools { display: block; }
   .workbench .composer { padding: 9px; margin: 0 8px 8px; }

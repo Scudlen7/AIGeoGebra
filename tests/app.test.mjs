@@ -336,6 +336,44 @@ test('failed cloud save survives mode switching and reload, then retry uploads t
   assert.equal(reloaded.saves.at(-1).owner, 'alice')
 })
 
+test('opening and refitting a saved board does not create a pending copy or overwrite a newer tab', async () => {
+  const xml = width => '<geogebra><gui><window width="' + width + '"/></gui><euclidianView><size width="' + width + '"/><coordSystem scale="' + width + '"/></euclidianView><construction>A</construction></geogebra>'
+  const slot = { id: 'existing', mode: 'geometry', name: 'Triangle', messages: [], input: '', report: { ...report([]), boardXml: xml(800) } }
+  const state = await mount({ user: { id: 'alice' }, sessionId: slot.id, cloud: { alice: { geometry: slot } } })
+  state.xml = xml(380)
+  for (const listener of state.boardListeners) listener()
+  window.dispatchEvent(new Event('pagehide'))
+  const key = 'aiggb.cloud.alice.session.existing'
+  assert.equal(localStorage.getItem(key), null)
+  const newer = JSON.stringify({ ...slot, input: 'unsent in another tab' })
+  localStorage.setItem(key, newer)
+  cleanup()
+  cleanup = undefined
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(state.saves.length, 0)
+  assert.equal(localStorage.getItem(key), newer)
+})
+
+test('changing only a probability interval survives leaving before the debounce expires', async () => {
+  const xml = low => '<geogebra><probabilityCalculator><interval low="' + low + '"/></probabilityCalculator><construction/></geogebra>'
+  const slot = { id: 'coin', mode: 'probability', name: 'Coin', messages: [], input: '', report: { ...report([]), boardXml: xml(4) } }
+  const state = await mount({ user: { id: 'alice' }, sessionId: slot.id, cloud: { alice: { probability: slot } } })
+  state.xml = xml(6)
+  window.dispatchEvent(new Event('pagehide'))
+  assert.equal(JSON.parse(localStorage.getItem('aiggb.cloud.alice.session.coin')).report.boardXml, xml(6))
+})
+
+test('a pending input timer never uploads an unanswered turn, and synced drafts keep only their link', async () => {
+  const state = await mount({ user: { id: 'alice' }, draftId: 'draft-c', initialMode: 'geometry' })
+  const turn = await submit('triangle', state)
+  await new Promise(resolve => setTimeout(resolve, 950))
+  assert.equal(state.saves.length, 0)
+  turn.resolve('answer')
+  await waitFor(() => document.body.textContent.includes('已同步到云端'))
+  assert.equal(state.saves.length, 1)
+  assert.deepEqual(JSON.parse(localStorage.getItem('aiggb.cloud.alice.draft.draft-c')), { id: 'created-alice', mode: 'geometry' })
+})
+
 test('opening a named session restores its own board while a different session in the same mode is pending', async () => {
   const first = {
     id: 'first', name: 'First', mode: 'geometry', input: '',
@@ -380,6 +418,8 @@ test('switching account clears all modes and ignores the previous account model 
 test('Escape preserves a partial answer and the already executed construction', async () => {
   const state = await mount()
   const turn = await submit('partial request', state)
+  assert.match(document.querySelector('.key-hint').textContent, /停止生成/)
+  assert.doesNotMatch(document.querySelector('.key-hint').textContent, /发送/)
   const xml = '<geogebra><construction>already executed</construction></geogebra>'
   state.xml = xml
   turn.onReport(report(['A=(0,0)']))
@@ -391,8 +431,28 @@ test('Escape preserves a partial answer and the already executed construction', 
   const saved = JSON.parse(localStorage.getItem('aiggb.sessions')).geometry
   assert.equal(saved.report.boardXml, xml)
   assert.equal(saved.messages.at(-1).content, 'partial explanation')
+  assert.equal(saved.messages.at(-1).interruption, 'stopped')
+  assert.match(document.querySelector('.transcript').textContent, /已停止生成/)
+  button('重新编辑原题').click()
+  assert.equal(document.querySelector('textarea').value, 'partial request')
+  assert.equal(state.turns.length, 1)
+  assert.ok(button('重新编辑原题').disabled)
   if (!document.querySelector('.log details')) document.querySelector('.log-head').click()
   assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
+})
+
+test('a disconnect before the first token leaves an editable question and no copyable empty reply', async () => {
+  const state = await mount({ user: { id: 'alice' }, draftId: 'draft-error' })
+  const turn = await submit('find the roots', state)
+  turn.reject(new Error('connection lost'))
+  await waitFor(() => state.saves.length === 1)
+  const reply = state.saves[0].messages.at(-1)
+  assert.equal(reply.interruption, 'failed')
+  assert.equal(reply.content, '')
+  assert.match(document.querySelector('.transcript').textContent, /回答中断/)
+  assert.equal(document.querySelector('[aria-label="复制解答"]'), null)
+  button('重新编辑原题').click()
+  assert.equal(document.querySelector('textarea').value, 'find the roots')
 })
 
 test('a late mode load from the old account cannot replace the new account workspace', async () => {
@@ -570,6 +630,7 @@ test('multiple attachments send only with the current turn, render in the user b
   await waitFor(() => !document.querySelector('textarea').disabled)
   assert.equal(localStorage.getItem('aiggb.sessions').includes('base64'), false, 'base64 image must not bloat storage')
   assert.equal(localStorage.getItem('aiggb.sessions').includes('已知 x^2-1=0'), false, 'raw file content must not bloat storage')
+  assert.equal(JSON.parse(localStorage.getItem('aiggb.sessions')).geometry.messages[0].attachmentCount, 2)
   assert.equal(document.querySelector('.attachment.session-image'), null)
 
   // Follow-up turn does not re-send previous turn images.

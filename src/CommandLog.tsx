@@ -15,7 +15,7 @@ const steps: Record<string, string> = {
   Angle: '测量角度', Area: '测量面积', Slider: '添加滑块', Solve: '解方程', Factor: '因式分解',
   Expand: '展开表达式', Simplify: '化简表达式', Derivative: '求导', Integral: '积分', Limit: '求极限',
   Point: '描点', Plane: '作平面', Sphere: '作球体', Pyramid: '作棱锥', Prism: '作棱柱',
-  Cylinder: '作圆柱', Cone: '作圆锥', Locus: '作轨迹',
+  Cylinder: '作圆柱', Cone: '作圆锥', Locus: '作轨迹', Volume: '测量体积',
 }
 
 function describe(command: string, mode: CalculatorMode) {

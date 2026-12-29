@@ -182,6 +182,8 @@ test('real applets survive two full trial cycles and leave a usable drawing surf
   const ready = () => expect(page.locator('#composer-board-status')).toHaveCount(0, { timeout: 65000 })
   await expect(page.locator('.modes')).toBeVisible()
   await ready()
+  // Switch while GeoGebra is still animating the algebra drawer.
+  await page.evaluate(() => window.__aiggb.getApi().setPerspective('-A'))
   for (let i = 0; i < 2; i++) {
     for (const mode of ['3d', 'probability', 'scientific', 'graphing', 'cas', 'geometry']) {
       await page.locator('.modes').getByRole('button', { name: labels[mode], exact: true }).click()

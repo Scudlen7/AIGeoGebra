@@ -12,6 +12,7 @@ import type { AngleUnit, CalculatorMode } from './types'
 export function WorkspaceComposer(props: {
   activeMode: CalculatorMode
   unit: AngleUnit
+  onToggleUnit: () => void
   input: string
   workspaceReady: boolean
   boardReady: boolean
@@ -82,7 +83,11 @@ export function WorkspaceComposer(props: {
     >
       <label class="visually-hidden" for="math-prompt">描述你的问题</label>
       <Show when={props.workspaceReady && props.activeMode === 'scientific'}>
-        <p class="meta">当前单位为{props.unit === 'radian' ? '弧度' : '角度'}</p>
+        <p class="meta">当前单位为{props.unit === 'radian' ? '弧度' : '角度'}
+          <button type="button" class="unit-toggle small-only" disabled={props.running} onClick={props.onToggleUnit}>
+            切换为{props.unit === 'radian' ? '角度' : '弧度'}
+          </button>
+        </p>
       </Show>
       <Show when={props.error}>
         <div class="composer-error" role="alert">
@@ -176,7 +181,10 @@ export function WorkspaceComposer(props: {
           <button type="button" class="btn composer-stop" onClick={props.onStop}>停止</button>
         </Show>
       </div>
-      <p class="key-hint"><span class="wide-only">Enter 发送 · Shift+Enter 换行 · Esc 停止</span><span class="small-only">点击右侧按钮发送</span></p>
+      <p class="key-hint">
+        <span class="wide-only">{props.running ? '按 Esc 停止生成' : 'Enter 发送 · Shift+Enter 换行'}</span>
+        <span class="small-only">{props.running ? '点击停止可中断回答' : '点击右侧按钮发送'}</span>
+      </p>
     </form>
   )
 }

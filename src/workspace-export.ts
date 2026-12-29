@@ -29,17 +29,15 @@ export async function exportWorkspaceFile(
     if (format === 'JSON') return downloadJson(name + '.json', sessionExport({ ...readSession() }))
     const link = document.createElement('a')
     link.download = name + '.' + format.toLowerCase()
-    if (format === 'SVG') {
-      link.href = URL.createObjectURL(new Blob([await exportSvg()], { type: 'image/svg+xml' }))
+    const png = includeImage && format !== 'SVG' ? exportPng() : ''
+    if (!png && format === 'PNG') throw new Error('此画板没有可导出的图像')
+    if (format === 'SVG' || format === 'PNG') {
+      const file = format === 'SVG'
+        ? new Blob([await exportSvg()], { type: 'image/svg+xml' })
+        : new Blob([Uint8Array.from(atob(png.split(',')[1]), c => c.charCodeAt(0))], { type: 'image/png' })
+      link.href = URL.createObjectURL(file)
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-      return
-    }
-    const png = includeImage ? exportPng() : ''
-    if (!png && format === 'PNG') throw new Error('此画板没有可导出的图像')
-    if (format === 'PNG') {
-      link.href = png
-      link.click()
       return
     }
     const sheet = document.createElement('section')

@@ -144,7 +144,9 @@ export async function runTurn(options: {
 
   const compacted = compactChatHistory(options.messages)
   let messages: ModelMessage[] = compacted.turns.map(message => {
-    if (message.role === 'assistant') return { role: 'assistant', content: assistantText(message.content) }
+    if (message.role === 'assistant') return {
+      role: 'assistant', content: message.interruption ? '本轮回答中断，请以当前画板和已执行的命令为准。' : assistantText(message.content),
+    }
     const images = message.images?.length ? message.images : message.image ? [message.image] : []
     return {
       role: 'user',
@@ -166,6 +168,7 @@ export async function runTurn(options: {
   const isGraphicsMode = options.mode === 'geometry' || options.mode === '3d' || options.mode === 'graphing'
   const actionLabel = modeDefinition(options.mode).submitLabel
   let toolError = ''
+  let verification = ''
   let latestReport: ConstructionReport | undefined
   let reasoning = ''
   const steps: string[] = []
@@ -181,6 +184,13 @@ export async function runTurn(options: {
   }
   const recent = compacted.turns.slice(-3).reverse().map(message => message.content)
   if (options.previousResults) recent.push(...options.previousResults.filter(item => item.status !== 'rolledBack').map(item => item.command).reverse())
+  const fitView = () => {
+    if (++viewCalls > MAX_VIEW_CALLS) return { status: 'limited', error: '本轮调整视图次数已达上限。' }
+    emitActivity('tool', '正在自动居中画板视图…')
+    board.fitBoard?.()
+    steps.push('调整视图：自动居中显示全部对象')
+    return { status: 'ok', action: 'fit', view: board.getBoardView?.() ?? null }
+  }
   emitActivity('thinking', thinking ? '正在深度思考…' : '正在分析题目…')
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let text = ''
@@ -197,7 +207,7 @@ export async function runTurn(options: {
             ? { anthropic: { thinking: { type: 'disabled' } } }
             : undefined
         : undefined,
-      system: systemPrompt(options.mode, board.listObjects(), options.angleUnit ?? 'degree', recent),
+      system: systemPrompt(options.mode, board.listObjects(), options.angleUnit ?? 'degree', recent) + verification,
       messages,
       abortSignal: options.signal,
       headers: token ? { 'X-PB-Token': token } : undefined,
@@ -224,6 +234,10 @@ export async function runTurn(options: {
           }),
           execute: async ({ commands }) => {
             options.signal.throwIfAborted()
+            // Some models append the view tool to the GeoGebra input list.
+            const fit = isGraphicsMode && /^\s*setBoardView\s*\(\s*(["']?)fit\1\s*\)\s*$/i.test(commands.at(-1) ?? '')
+            if (fit) commands = commands.slice(0, -1)
+            if (!commands.length) return fitView()
             if (++calls > MAX_APPLY_CALLS) throw new Error(`本轮${actionLabel}调整次数已达上限，请检查画板后补充要求。`)
             const fingerprint = `${boardRevision}::${normalizeBatchFingerprint(commands)}`
             const previousError = failedBatches.get(fingerprint)
@@ -326,6 +340,7 @@ export async function runTurn(options: {
             return {
               ...effectiveReport,
               audit,
+              ...(fit && !recovery && !rollbackFailed ? { viewResult: fitView() } : {}),
               ...(recovery ? { recovery } : {}),
               ...(rollbackFailed ? { rolledBack: false } : {}),
               ...objectContext(effectiveReport.objects, recent),
@@ -397,14 +412,9 @@ export async function runTurn(options: {
                 }),
                 execute: async ({ action, xMin, xMax, yMin, yMax }) => {
                   options.signal.throwIfAborted()
+                  if (action === 'fit') return fitView()
                   if (++viewCalls > MAX_VIEW_CALLS) {
                     return { status: 'limited', error: '本轮调整视图次数已达上限。' }
-                  }
-                  if (action === 'fit') {
-                    emitActivity('tool', '正在自动居中画板视图…')
-                    board.fitBoard?.()
-                    steps.push('调整视图：自动居中显示全部对象')
-                    return { status: 'ok', action: 'fit', view: board.getBoardView?.() ?? null }
                   }
                   if (
                     xMin === undefined || xMax === undefined || yMin === undefined || yMax === undefined ||
@@ -508,6 +518,17 @@ export async function runTurn(options: {
       continue
     }
     if (toolError) throw new Error(toolError)
+    const needsCalculation = !isGraphicsMode && !calls && !inspectCalls && !deleteCalls
+      && !/为什么|怎么理解|只[需用]?(?:解释|说明|讲|文字)|(?:不[用要必]|无需)(?:调用|使用|计算|执行|求值|工具)/.test(options.messages.at(-1)?.content ?? '')
+      && /[=≈]|(?:结果|答案|概率|数值|解集|面积).{0,15}\d|^[-+−$\s]*\d/.test(finalText)
+      && !/[?？]|请(?:提供|补充|确认|说明)|条件不足|无法确定/.test(finalText)
+    if (needsCalculation && attempt === 0) {
+      options.onText('')
+      steps.push('本轮尚无计算记录，正在用计算器核对')
+      emitActivity('retrying', '正在用计算器核对结果…')
+      verification = '\n本轮尚无计算记录。请实际调用 applyCommands 执行本轮计算，沿用已有变量，按工具返回的 value 作答。若仅需解释或条件不足，直接说明。'
+      continue
+    }
     const finish = () => options.onFinish?.({
       reasoning: trimReasoning(reasoning),
       durationMs: Math.max(100, Date.now() - startedAt),
@@ -523,7 +544,7 @@ export async function runTurn(options: {
     }
     if (!finalText) throw new Error(`模型未返回有效回复，本轮未执行${actionLabel}，请重试。`)
     finish()
-    return finalText
+    return needsCalculation ? finalText + '\n\n本轮仅有文字解答，未在计算器中验证。' : finalText
   }
   return ''
 }
