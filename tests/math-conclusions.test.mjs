@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { hardMathCases } from './eval/hard-math-cases.mjs'
@@ -46,5 +47,31 @@ test('unknown papers and ambiguous live comparisons fail before a model request'
     })
     assert.equal(run.status, 1)
     assert.match(run.stderr, reason)
+  }
+})
+
+test('public pairs contain only scores and counts and reuse all 200 previous results', async () => {
+  const read = async name => (await readFile(new URL('./eval/' + name, import.meta.url), 'utf8'))
+    .trim().split(/\r?\n/).map(line => line.split(','))
+  const [priorFields, ...prior] = await read('agent-versions.csv')
+  const [fields, ...rows] = await read('agent-conclusions.csv')
+  const shared = priorFields.filter(k => k.startsWith('candidate_')).map(k => k.slice('candidate_'.length))
+  const metrics = [...shared, 'stops', 'numeric_review', 'missing_review']
+  assert.deepEqual(fields, ['suite', 'id', ...['baseline', 'candidate'].flatMap(v => metrics.map(k => v + '_' + k))])
+  assert.deepEqual(rows.map(row => row.slice(0, 2)), [v1, v2, v3].flatMap((cases, i) => cases.map(f => ['v' + (i + 1), f.id])))
+  assert.deepEqual(rows.slice(0, 200).map(row => row.slice(2, 2 + shared.length)), prior.map(row => row.slice(-shared.length)))
+  for (const row of rows) {
+    assert.equal(row.length, fields.length)
+    for (const start of [2, 2 + metrics.length]) {
+      const [outcome, review, ...counts] = row.slice(start, start + metrics.length)
+      assert.match(outcome, /^(first-pass|multi-step|corrected|retried|failed)$/)
+      assert.match(review, /^(board-fail|ok|precision|formula|ratio|direction|missing|computation|reasoning|conflict)$/)
+      assert.equal(review === 'board-fail', outcome === 'failed')
+      for (const count of counts) assert.match(count, /^\d+$/)
+      const value = name => Number(row[start + metrics.indexOf(name)])
+      assert.ok(value('requests') > 0 && value('usage_received') <= value('requests'))
+      assert.ok(value('stops') <= 1 && value('numeric_review') + value('missing_review') <= 1)
+      if (outcome !== 'failed') assert.equal(value('failed_followups'), 0)
+    }
   }
 })
