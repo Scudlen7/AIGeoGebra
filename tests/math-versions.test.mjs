@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import test from 'node:test'
 import { hardMathCases } from './eval/hard-math-cases.mjs'
@@ -36,5 +37,33 @@ test('live comparisons require two versions and regression never runs two arms',
     })
     assert.equal(run.status, 1)
     assert.match(run.stderr, /AssertionError.*(baseline|previously recorded|same code)/)
+  }
+})
+
+test('published pairs have complete case coverage and only categorical labels and counts', async () => {
+  const csv = await readFile(new URL('./eval/agent-versions.csv', import.meta.url), 'utf8')
+  const [header, ...lines] = csv.trim().split(/\r?\n/)
+  const fields = header.split(',')
+  const metrics = ['outcome', 'review', 'batches', 'signals', 'failed_followups', 'inspect', 'view',
+    'requests', 'usage_received', 'input_known', 'output_known', 'duration_ms']
+  assert.deepEqual(fields, ['suite', 'id', ...['baseline', 'candidate'].flatMap(v => metrics.map(k => v + '_' + k))])
+  const rows = lines.map(line => line.split(','))
+  assert.deepEqual(rows.map(row => row.slice(0, 2)), [
+    ...v1.map(f => ['v1', f.id]), ...v2.map(f => ['v2', f.id]),
+  ])
+  const original = await readFile(new URL('./eval/holdout-v1.csv', import.meta.url), 'utf8')
+  const shared = ['outcome', 'batches', 'signals', 'requests', 'input_known', 'output_known', 'duration_ms']
+  assert.deepEqual(rows.slice(0, v1.length).map(row => [row[1], ...shared.map(k => row[fields.indexOf('baseline_' + k)])]),
+    original.trim().split(/\r?\n/).slice(1).map(line => [line.split(',')[0], ...line.split(',').slice(-7)]))
+  for (const row of rows) {
+    assert.equal(row.length, fields.length)
+    for (const [i, field] of fields.entries()) {
+      if (i < 2) continue
+      if (field.endsWith('_outcome')) assert.match(row[i], /^(first-pass|multi-step|corrected|retried|failed)$/)
+      else if (field.endsWith('_review')) {
+        assert.match(row[i], /^(board-fail|ok|precision|formula|ratio|direction|missing|computation|reasoning|conflict)$/)
+        assert.equal(row[i] === 'board-fail', row[i - 1] === 'failed')
+      } else assert.match(row[i], /^\d+$/)
+    }
   }
 })
