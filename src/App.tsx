@@ -163,9 +163,10 @@ export function App(props: {
     if (!round) return
     const commands = round.batches.flat().filter(item => item.status === 'ok')
     if (!commands.length) return
-    const targets = commands.flatMap(item => commandTargets(item.labels ?? [], item.command))
-    const labels = [...new Set(targets)].filter(name => visibleNames().has(name))
     const last = round.batches.at(-1)
+    const plotted = activeMode() === 'cas' && last ? last.filter(item => item.status === 'ok') : commands
+    const targets = plotted.flatMap(item => commandTargets(item.labels ?? [], item.command))
+    const labels = [...new Set(targets)].filter(name => visibleNames().has(name))
     let status = labels.length ? '图形已绘制' : '命令已执行'
     if (modeDefinition(activeMode()).submitLabel === '计算') status = '计算已完成'
     if (last?.some(item => item.status !== 'ok')) status = '部分步骤未完成'

@@ -1,6 +1,7 @@
 import type { GgbApi, GgbListener } from './board-controls'
 import { ascii, assignedLabel, normalizeCommand, resultValue, runCommandsBatch } from './board-exec'
 import { fitBoardView, getViewBounds, renderBoardThumbnail, setViewBounds, syncProbabilityXml, type BoardView } from './board-fit'
+import { cleanCasSnapshot } from './session'
 import type { AngleUnit, CalculatorMode, ConstructionReport, GgbObject } from './types'
 
 export type { BoardView }
@@ -107,7 +108,8 @@ export function thumbnail() {
 export function captureBoard(): string | null {
   if (!api?.getXML) return null
   try {
-    return api.getXML() || null
+    const xml = api.getXML()
+    return xml ? cleanCasSnapshot(xml) : null
   } catch {
     return null
   }
@@ -120,7 +122,7 @@ export function restoreBoard(xml: string) {
   }
   restoring = true
   try {
-    api.setXML(xml)
+    api.setXML(cleanCasSnapshot(xml))
     closeDrawer()
     scheduleFit()
     api.setErrorDialogsActive(false)

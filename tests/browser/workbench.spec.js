@@ -824,6 +824,27 @@ test('interrupted replies keep incomplete math collapsed and re-editing does not
   await expect(page.locator('.message-list article')).toHaveCount(2)
 })
 
+test('a corrected CAS number does not point at a graph from an earlier attempt', async ({ page }) => {
+  const state = await mockServices(page)
+  const record = state.records[0]
+  record.mode = 'cas'
+  record.messages = ['求导', '定积分'].flatMap(content => [{ role: 'user', content }, { role: 'assistant', content: '完成' }])
+  const graph = { command: 'f=Derivative(x^2,x)', status: 'ok', labels: ['f'], error: null }
+  const result = { command: 'r=Simplify(1/30)', value: '1 / 30', status: 'ok', labels: ['r'], error: null }
+  record.report.boardXml = xml('f')
+  record.report.timeline = [
+    { turn: 2, batches: [[graph, { command: 'bad()', status: 'failed', labels: [], error: '命令失败' }], [result]] },
+    { turn: 1, batches: [[graph]] },
+  ]
+  await page.goto('/workspace?session=geometry-a')
+  await signIn(page)
+  const replies = page.locator('article.assistant')
+  await expect(replies.first()).toContainText('定位到画板图形')
+  await expect(replies.last()).toContainText('计算已完成')
+  await expect(replies.last()).not.toContainText('定位到画板图形')
+  await expect(page.locator('.log-count')).toHaveText('4 条记录')
+})
+
 test('locate follows visible objects from this reply only, including redefinitions and manual removal', async ({ page }) => {
   const state = await mockServices(page)
   const record = state.records[0]

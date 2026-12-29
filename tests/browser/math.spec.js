@@ -81,6 +81,29 @@ for (const mode of Object.keys(labels)) {
           caption: '边长 = %v', label: true, labelStyle: 3, locus: 'locus', text: '边长 = 10' })
       })
     }
+    if (mode === 'cas') {
+      test('a rejected CAS substitution does not block the next assignment after restore', async () => {
+        const result = await page.evaluate(async () => {
+          const board = await import('/src/board.ts')
+          board.resetBoard()
+          board.executeCommands(['sq=Expand((x^2-5*x+6)^2)', 'ant=Integral(sq,x)'], 'cas')
+          const rejected = board.executeCommands(['bad=Simplify(ant / x = 3 - ant / x = 2)'], 'cas')
+          const integral = board.executeCommands(['ans=Integral((x^2-5*x+6)^2,x,2,3)'], 'cas')
+          const legacy = board.getApi().getXML()
+          const saved = board.captureBoard()
+          board.resetBoard()
+          board.restoreBoard(legacy)
+          const check = board.executeCommands(['checkval=Simplify(30*ans)'], 'cas')
+          return {
+            failed: rejected.results[0].status, integral: integral.results[0].value,
+            clean: !saved.includes('<expression exp="'), check: check.results[0].value,
+            names: board.listObjects().map(o => o.name),
+          }
+        })
+        expect(result).toMatchObject({ failed: 'failed', integral: '1 / 30', clean: true, check: '1' })
+        expect(result.names).toEqual(expect.arrayContaining(['sq', 'ant', 'ans', 'checkval']))
+      })
+    }
     for (const fixture of mathCases.filter(item => item.mode === mode)) {
       test(fixture.id + ': ' + fixture.prompt, async ({}, testInfo) => {
         test.setTimeout(180000)
