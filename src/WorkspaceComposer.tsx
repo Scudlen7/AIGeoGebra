@@ -173,19 +173,15 @@ export function WorkspaceComposer(props: {
         </div>
         <Show when={props.running} fallback={
           <button
-            type="submit" class="btn composer-send" aria-label={current().submitLabel} title="Enter 发送，Shift + Enter 换行"
+            type="submit" class="btn composer-send" aria-label={current().submitLabel} aria-keyshortcuts="Enter" title="Enter 发送，Shift + Enter 换行"
             disabled={props.running || !props.boardReady || !props.canUseModel || !current().ready || props.attaching || (!props.attachments.length && !props.input.trim())}
           >
             <Icon name="arrow-right" />
           </button>
         }>
-          <button type="button" class="btn composer-stop" onClick={props.onStop}>停止</button>
+          <button type="button" class="btn composer-stop" aria-keyshortcuts="Escape" title="按 Esc 停止生成" onClick={props.onStop}>停止</button>
         </Show>
       </div>
-      <p class="key-hint">
-        <span class="wide-only">{props.running ? '按 Esc 停止生成' : 'Enter 发送 · Shift+Enter 换行'}</span>
-        <span class="small-only">{props.running ? '点击停止可中断回答' : '点击右侧按钮发送'}</span>
-      </p>
     </form>
   )
 }

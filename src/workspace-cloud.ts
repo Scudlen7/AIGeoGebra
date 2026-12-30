@@ -34,7 +34,7 @@ export function persistCloudSlot(
     writePendingCloud(owner, target, pending ? slot : null, slot.id)
     if (savedUnnamed && !draftId) writePendingCloud(owner, target, null)
   } catch {
-    onError('本机备份失败，请保留页面并重试云端同步')
+    onError(pending ? '本机备份失败，请暂时不要关闭页面' : '本机副本更新失败，请核对后再关闭页面')
   }
 }
 
@@ -101,7 +101,6 @@ export async function syncCloudSlot(params: {
   draftId?: string
   isLoadedBoard: boolean
   isRunning: boolean
-  isActiveMode: boolean
   revisions: Map<CalculatorMode, number>
   saving: Map<CalculatorMode, number>
   titledSessions: Set<string>
@@ -109,8 +108,7 @@ export async function syncCloudSlot(params: {
   cloudGeneration: () => number
   onSyncing: (value: boolean) => void
   onSaved: (saved: { id: string; name: string }, unchanged: boolean) => void
-  onSyncNote: (note: { ok: boolean; text: string }) => void
-  onRetryFlag: (value: boolean) => void
+  onSyncError: (message: string) => void
   onScheduleAgain: () => void
   onSessionSaved?: (id: string) => void
   onAutoTitle: (sessionId: string, name: string, prompt: string, reply: string) => void
@@ -141,8 +139,6 @@ export async function syncCloudSlot(params: {
     }
     const unchanged = revision === (params.revisions.get(target) ?? 0)
     params.onSaved(saved, unchanged)
-    params.onRetryFlag(false)
-    if (params.isActiveMode) params.onSyncNote({ ok: unchanged, text: unchanged ? '已同步到云端' : '有新的修改待同步' })
     if (!unchanged) params.onScheduleAgain()
     if (draftId && unchanged && !params.isRunning && !leaving) params.onSessionSaved?.(saved.id)
     if (unnamedNew && !leaving && !params.titledSessions.has(saved.id)) {
@@ -155,13 +151,12 @@ export async function syncCloudSlot(params: {
     }
   } catch (reason) {
     if (owner === params.ownerId() && generation === params.cloudGeneration()) {
-      params.onRetryFlag(true)
-      if (params.isActiveMode) params.onSyncNote({ ok: false, text: readableError(reason, '云端同步失败，已保留本机待同步副本') })
+      params.onSyncError(readableError(reason, '云端同步失败，请保留页面并重试'))
     }
   } finally {
     if (owner === params.ownerId() && generation === params.cloudGeneration()) {
       params.saving.delete(target)
-      params.onSyncing(params.saving.size > 0)
+      params.onSyncing(false)
     }
   }
 }

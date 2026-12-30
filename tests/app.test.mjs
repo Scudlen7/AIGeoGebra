@@ -361,7 +361,7 @@ test('failed cloud save survives mode switching and reload, then retry uploads t
   assert.match(document.querySelector('.log details').textContent, /第 1 轮.*A=\(0,0\)/s)
   reloaded.failSave = false
   button('重试同步').click()
-  await waitFor(() => document.body.textContent.includes('已同步到云端'))
+  await waitFor(() => reloaded.saves.length && !button('重试同步'))
   assert.equal(reloaded.saves.at(-1).report.boardXml, xml)
   assert.equal(reloaded.saves.at(-1).owner, 'alice')
 })
@@ -399,7 +399,7 @@ test('a pending input timer never uploads an unanswered turn, and synced drafts 
   await new Promise(resolve => setTimeout(resolve, 950))
   assert.equal(state.saves.length, 0)
   turn.resolve('answer')
-  await waitFor(() => document.body.textContent.includes('已同步到云端'))
+  await waitFor(() => JSON.parse(localStorage.getItem('aiggb.cloud.alice.draft.draft-c'))?.id === 'created-alice')
   assert.equal(state.saves.length, 1)
   assert.deepEqual(JSON.parse(localStorage.getItem('aiggb.cloud.alice.draft.draft-c')), { id: 'created-alice', mode: 'geometry' })
 })
@@ -448,8 +448,7 @@ test('switching account clears all modes and ignores the previous account model 
 test('Escape preserves a partial answer and the already executed construction', async () => {
   const state = await mount()
   const turn = await submit('partial request', state)
-  assert.match(document.querySelector('.key-hint').textContent, /停止生成/)
-  assert.doesNotMatch(document.querySelector('.key-hint').textContent, /发送/)
+  assert.equal(button('停止').getAttribute('aria-keyshortcuts'), 'Escape')
   const xml = '<geogebra><construction>already executed</construction></geogebra>'
   state.xml = xml
   turn.onReport(report(['A=(0,0)']))
@@ -547,7 +546,7 @@ test('an in-flight save cannot mark newer manual changes as synchronized', async
   await waitFor(() => JSON.parse(localStorage.getItem('aiggb.cloud.alice.geometry'))?.report.boardXml === latestXml)
   state.saveHook = undefined
   save.resolve({ id: 'saved-alice', name: 'Saved' })
-  await waitFor(() => state.saves.length === 2 && document.body.textContent.includes('已同步到云端'), 'newer revision to save')
+  await waitFor(() => state.saves.length === 2 && !localStorage.getItem('aiggb.cloud.alice.geometry'), 'newer revision to save')
   assert.equal(state.saves[1].slot.id, 'saved-alice', 'retry must update the newly created cloud record')
   assert.equal(state.saves[1].report.boardXml, latestXml)
   assert.equal(localStorage.getItem('aiggb.cloud.alice.geometry'), null)
@@ -606,6 +605,53 @@ test('a failed legacy restore offers a clean restart and allows another request'
   assert.match(document.querySelector('.transcript').textContent, /recovered successfully/)
 })
 
+test('a late save failure stays with its board until that board is retried', async () => {
+  const state = await mount({ user: { id: 'alice' } })
+  const save = deferred()
+  state.saveHook = () => save.promise
+  const turn = await submit('draw a triangle', state)
+  turn.resolve('answer')
+  await waitFor(() => state.saves.length === 1)
+  button('3D').click()
+  await waitFor(() => state.mounts.at(-1) === '3d' && !document.querySelector('#composer-board-status'))
+  assert.equal(document.querySelector('.rename-trigger').disabled, false, 'the 3D board is idle')
+  save.reject(new Error('geometry offline'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(document.querySelector('.sync-note')?.textContent, undefined)
+  assert.equal(button('重试同步'), undefined)
+  button('几何').click()
+  await waitFor(() => state.mounts.at(-1) === 'geometry' && !document.querySelector('#composer-board-status'))
+  assert.match(document.querySelector('.sync-note').textContent, /geometry offline/)
+  state.saveHook = undefined
+  button('重试同步').click()
+  await waitFor(() => state.saves.length === 2 && !button('重试同步'))
+  assert.equal(state.saves[1].slot.mode, 'geometry')
+  assert.equal(document.querySelector('.sync-note')?.textContent, undefined)
+})
+
+test('a successful upload cannot hide a failed local backup update', async () => {
+  const state = await mount({ user: { id: 'alice' } })
+  const save = deferred()
+  state.saveHook = () => save.promise
+  const turn = await submit('draw a triangle', state)
+  turn.resolve('answer')
+  await waitFor(() => state.saves.length === 1)
+  const original = globalThis.localStorage
+  globalThis.localStorage = {
+    setItem: original.setItem.bind(original),
+    getItem: original.getItem.bind(original),
+    removeItem() { throw new Error('storage unavailable') },
+  }
+  try {
+    save.resolve({ id: 'saved', name: 'Saved' })
+    await waitFor(() => !document.querySelector('.rename-trigger').disabled)
+    assert.match(document.querySelector('.sync-note')?.textContent || '', /本机.*失败/)
+    assert.equal(button('重试同步'), undefined)
+  } finally {
+    globalThis.localStorage = original
+  }
+})
+
 test('successful automatic sync does not show a retry button while editing', async () => {
   const state = await mount({ user: { id: 'alice' } })
   const save = deferred()
@@ -616,7 +662,8 @@ test('successful automatic sync does not show a retry button while editing', asy
   assert.equal(button('重试同步'), undefined)
   assert.equal(button('同步中…'), undefined)
   save.resolve({ id: 'saved', name: 'Saved' })
-  await waitFor(() => document.body.textContent.includes('已同步到云端'))
+  await waitFor(() => !localStorage.getItem('aiggb.cloud.alice.geometry'))
+  assert.doesNotMatch(document.body.textContent, /已同步到云端|有新的修改待同步|本机草稿 ·|登录会话 ·/)
   assert.equal(button('重试同步'), undefined)
 })
 

@@ -9,14 +9,6 @@ const placeholders = {
   confirm: '再次输入密码',
 }
 
-const hints = {
-  name: '昵称至少 2 个字符',
-  email: '',
-  code: '验证码为 4 位数字，10 分钟内有效，60 秒后可重发',
-  password: '密码至少 8 位',
-  confirm: '',
-}
-
 export function createCodeCooldown() {
   const [wait, setWait] = createSignal(0)
   let timer: number | undefined
@@ -51,7 +43,7 @@ function passwordStrength(value: string) {
 }
 
 export function AuthField(props: {
-  field: keyof typeof hints
+  field: keyof typeof placeholders
   label: string
   value: string
   change: (value: string) => void
@@ -76,7 +68,8 @@ export function AuthField(props: {
     if (key === 'code' && !/^\d{4}$/.test(text)) return '请输入 4 位验证码'
     if (key === 'confirm' && !props.value) return '请再次输入密码'
     if (key === 'confirm' && props.value !== props.password) return '两次输入的密码不一致'
-    if ((key === 'name' && [...text].length < 2) || (key === 'password' && props.value.length < 8)) return hints[key]
+    if (key === 'name' && [...text].length < 2) return '昵称至少 2 个字符'
+    if (key === 'password' && props.value.length < 8) return '密码至少 8 位'
     return ''
   }
   return (
@@ -101,7 +94,7 @@ export function AuthField(props: {
           <span>强度：{meter().label}</span>
         </div>
       )}</Show>
-      <small id={id + '-hint'} classList={{ invalid: Boolean(error()) }} aria-live="polite">{error() || (key === 'code' ? hints.code : '')}</small>
+      <small id={id + '-hint'} class="invalid" aria-live="polite">{error()}</small>
     </div>
   )
 }

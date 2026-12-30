@@ -34,4 +34,5 @@ test('3D descent paths distinguish computed iterations from the minimum', () => 
   const prompt = systemPrompt('3d', [])
   assert.match(prompt, /梯度下降.*学习率.*梯度/)
   assert.match(prompt, /Polyline.*极小点/)
+  assert.match(prompt, /本例.*水平投影.*直线.*原点/)
 })

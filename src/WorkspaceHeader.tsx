@@ -15,7 +15,7 @@ export function WorkspaceHeader(props: {
   editingName: boolean
   setEditingName: (value: boolean) => void
   onRename: (value: string) => void
-  syncNote: { ok: boolean; text: string }
+  syncError?: string
   showRetrySync: boolean
   syncing: boolean
   running: boolean
@@ -64,16 +64,15 @@ export function WorkspaceHeader(props: {
               </div>
             </Show>
           </Show>
-          <Show when={props.syncNote.text}>
-            <p class="sync-note" title={props.syncNote.text} classList={{ ok: props.syncNote.ok, bad: !props.syncNote.ok }}>
-              <span class="sync-dot" aria-hidden="true" />
-              {props.syncNote.text}
-            </p>
-          </Show>
-          <Show when={props.showRetrySync}>
-            <button class="btn ghost" type="button" disabled={props.running || props.syncing} onClick={props.onRetrySync}>
-              {props.syncing ? '同步中…' : '重试同步'}
-            </button>
+          <Show when={props.syncError}>
+            <div class="sync-note">
+              <p role="alert" tabIndex={0}>{props.syncError}</p>
+              <Show when={props.showRetrySync}>
+                <button class="btn ghost" type="button" disabled={props.running || props.syncing} onClick={props.onRetrySync}>
+                  {props.syncing ? '同步中…' : '重试同步'}
+                </button>
+              </Show>
+            </div>
           </Show>
         </div>
         <div class="file-actions">

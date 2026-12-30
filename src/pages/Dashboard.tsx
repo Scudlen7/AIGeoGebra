@@ -410,7 +410,6 @@ export function Dashboard() {
                   <Show when={query().trim() || tag() || !all()} fallback={
                     <>
                       <h3>还没有保存的会话</h3>
-                      <p>在画板发送第一条消息后，题目和作图会保存在这里。</p>
                       <A class="btn ghost" href="/help">浏览例题 <Icon name="arrow-right" /></A>
                     </>
                   }>

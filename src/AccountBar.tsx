@@ -115,9 +115,9 @@ export function AccountBar(props: ParentProps<{ workbenchMode?: CalculatorMode; 
         </Show>
         <div class="sidebar-bottom">
           <div class="rule" />
-          <A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录以保存云端会话'}>
+          <A href={loggedIn() ? '/settings' : '/login'} class="profile" aria-label={loggedIn() ? '管理你的账户' : '登录账户'}>
             <AccountAvatar />
-            <span class="profile-meta">{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录以保存云端会话'}</small></span>
+            <span class="profile-meta">{String(authUser()?.name || '访客')}<small>{loggedIn() ? '管理你的账户' : '登录账户'}</small></span>
           </A>
           <div class="legal-links">
             <A href="/help" onClick={close}>帮助与示例</A>

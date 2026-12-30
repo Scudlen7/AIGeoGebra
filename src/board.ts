@@ -29,28 +29,29 @@ let closeTimer: number
 let fitTimer: number
 const boardListeners = new Set<() => void>()
 
-function loadScript() {
+function loadScript(canRetry = true): Promise<void> {
   if (window.GGBApplet) return Promise.resolve()
   if (!scriptReady) {
     scriptReady = new Promise((resolve, reject) => {
       const script = document.createElement('script')
       script.src = SCRIPT_URL
       script.async = true
-      function finish(error?: string) {
+      function finish(error?: string, retry = false) {
         window.clearTimeout(timeout)
         script.onload = null
         script.onerror = null
         scriptReady = null
         if (error) {
           script.remove()
-          reject(new Error(error))
+          if (retry) resolve(loadScript(false))
+          else reject(new Error(error))
         } else {
           resolve()
         }
       }
       const timeout = window.setTimeout(() => finish('GeoGebra 脚本加载超时，请检查能否访问 geogebra.org'), SCRIPT_TIMEOUT)
       script.onload = () => finish(window.GGBApplet ? undefined : 'GeoGebra 脚本已加载，但没有暴露 GGBApplet')
-      script.onerror = () => finish('GeoGebra 脚本加载失败')
+      script.onerror = () => finish('GeoGebra 脚本加载失败', canRetry)
       document.head.appendChild(script)
     })
   }
@@ -201,7 +202,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
         finish(() => reject(new Error('画板组件加载失败，请重新加载画板')))
       }
     }
-    window.addEventListener?.('error', onError, true)
     const finish = (callback: () => void) => {
       if (settled) return
       settled = true
@@ -213,6 +213,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
       if (settled) return
       if (token !== mountToken) return finish(() => resolve())
       if (!window.GGBApplet) return finish(() => reject(new Error('GeoGebra 脚本已加载，但没有暴露 GGBApplet')))
+      // Let the bootstrap script handle its own retry before watching applet resources.
+      window.addEventListener?.('error', onError, true)
       const warmTimeout = options.appName === 'cas' || options.appName === '3d' ? 60_000 : 30_000
       const onTimeout = () => {
         if (token !== mountToken) return finish(() => resolve())

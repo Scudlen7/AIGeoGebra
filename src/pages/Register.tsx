@@ -75,7 +75,7 @@ export function Register() {
   }
 
   return (
-    <AuthLayout title="创建账户" description="验证邮箱后进入个人工作台。" alternate={{ href: params.redirect ? `/login?redirect=${encodeURIComponent(safeRedirect(params.redirect))}` : '/login', label: '登录', prompt: '已有账户？' }}>
+    <AuthLayout title="创建账户" alternate={{ href: params.redirect ? `/login?redirect=${encodeURIComponent(safeRedirect(params.redirect))}` : '/login', label: '登录', prompt: '已有账户？' }}>
       <form noValidate class="stack-form" onSubmit={(event) => void submit(event)}>
         <AuthField field="name" label="昵称" value={name()} change={setName} submitted={submitted()} />
         <AuthField field="email" readOnly={sending() || busy()} label="邮箱" value={email()} change={setEmail} submitted={submitted() || checkEmail()} />

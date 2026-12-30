@@ -127,7 +127,11 @@ for (const mode of Object.keys(labels)) {
         await page.evaluate(async () => (await import('/src/board.ts')).resetBoard())
         await expect.poll(magentaPixels).toBeLessThan(100)
         expect(await page.evaluate(() => window.__aiggb.listObjects())).toEqual([])
-        await expect.poll(() => page.locator('.board-host .toolbar').first().evaluate(node => node.clientWidth)).toBeLessThan(100)
+        const toolbar = page.locator('.board-host .toolbar').first()
+        await expect(toolbar).toBeVisible()
+        await expect.poll(() => toolbar.evaluate(node =>
+          node.closest('.landscape') ? node.clientWidth : node.clientHeight
+        )).toBeLessThan(100)
       })
     }
     if (mode === 'graphing') {
