@@ -3,7 +3,11 @@ import { readTokens } from './metrics.mjs'
 export async function openCalculator(page, mode) {
   await page.route('**/api/config', route => route.fulfill({ json: { pbUrl: '' } }))
   await page.goto('/try?mode=' + mode)
-  await page.waitForFunction(() => window.__aiggb?.getApi(), null, { timeout: 120000 })
+  await page.waitForFunction(() => {
+    const failure = document.querySelector('.board-state [role="alert"]')
+    if (failure) throw Error(failure.textContent)
+    return Boolean(window.__aiggb?.getApi())
+  }, null, { timeout: mode === 'cas' ? 9 * 60_000 : 120000 })
 }
 
 export async function runCase(page, fixture, arm, model, thinking = false) {

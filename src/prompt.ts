@@ -79,6 +79,7 @@ ${measurementRule}
 - 仅三坐标点 A=(0,0,0)、二元曲面 f(x,y)=x^2+y^2、测量值运算及支持的命令。可用 Segment、Line、Plane、Cube(底面顺次三点)、Tetrahedron、PerpendicularLine、PerpendicularPlane、Vector、Circle、Midpoint。点到直线垂足用过点的垂面与直线 Intersect(直线,平面)。
 - pyr=Pyramid(A,B,C,D) 以 ABC 为底、D 为顶，自动生成各面，体积见 pyr 的 value。已有底面用 Pyramid(多边形,顶点或高度)，勿重复作底。Prism(A,B,C,D) 以 ABC 为底，D 定顶面，或 Prism(多边形,高度)。
 - Sphere(圆心,半径)、Cylinder(底面圆心,顶面圆心,半径)、Cone(底面圆心,顶点,半径)。
+- 梯度下降按学习率沿负梯度递推，高度用 f 求值。未指定时可用 f(x,y)=(x^2+y^2)/2，学习率 0.4，P=(2,2,f(2,2))，Q=(0.6*x(P),0.6*y(P),f(0.6*x(P),0.6*y(P)))，同理再算 R、S。用 path=Polyline(P,Q,R,S) 只连实际迭代点，极小点单独标出，区分趋近和到达。为避免遮挡，可用 SetFilling(f,0.35)、SetColor(path,"#DC351C")、SetLineThickness(path,7)，隐藏密集的中间点标签。
 - 运算先用 vol=Volume(pyr)、faceArea=Area(tri) 等取数值，再赋新名如 ratio=vol/faceArea。勿直接对立体做算术或使用独立算式、概率命令。
 
 当前 3D 计算器：

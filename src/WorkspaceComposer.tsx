@@ -17,6 +17,7 @@ export function WorkspaceComposer(props: {
   workspaceReady: boolean
   boardReady: boolean
   boardError: string
+  boardNotice: string
   running: boolean
   attaching: boolean
   draggingFiles: boolean
@@ -106,9 +107,9 @@ export function WorkspaceComposer(props: {
       <Show when={current().ready && !props.boardReady}>
         <div class="composer-board-status">
           <p id="composer-board-status" class="meta" role={props.boardError ? 'alert' : 'status'}>
-            {props.boardError ? '画板加载失败，请重试加载。' : '可以先输入题目，画板就绪后即可发送。'}
+            {props.boardError ? '画板加载失败，请重试加载。' : props.boardNotice || '可以先输入题目，画板就绪后即可发送。'}
           </p>
-          <Show when={props.boardError}>
+          <Show when={props.boardError || props.boardNotice}>
             <button class="btn ghost small-only" type="button" onClick={props.onRetryBoard}>重新加载画板</button>
           </Show>
         </div>

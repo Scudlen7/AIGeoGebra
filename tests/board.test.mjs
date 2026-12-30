@@ -198,25 +198,34 @@ test('CAS has time to initialize its symbolic engine after loading its UI', asyn
   const { fake } = await mount()
   document.querySelector = selector => selector === 'iframe#web3d' ? {} : null
   const timers = new Map()
-  let attempt = 0
-  fake.evalCommandCAS = () => ++attempt === 1 ? '' : '2'
+  let onLoad, deadlines = 0
+  fake.evalCommandCAS = () => '?'
   globalThis.window = {
-    setTimeout(callback, delay) { timers.set(delay, callback); return delay },
+    setTimeout(callback, delay) {
+      if (delay >= 30_000) deadlines++
+      timers.set(delay, callback)
+      return delay
+    },
     clearTimeout(delay) { timers.delete(delay) },
     GGBApplet: class {
-      constructor(parameters) { this.parameters = parameters }
-      inject() { this.parameters.appletOnLoad(fake) }
+      constructor(parameters) { onLoad = parameters.appletOnLoad }
+      inject() {}
     },
   }
   const loading = board.mountBoard({ appendChild() {} }, { appName: 'cas', showToolBar: true, showAlgebraInput: true })
   await Promise.resolve()
-  assert.equal(board.getApi(), null)
-  assert.equal(timers.has(30_000), false, 'CAS initialization has a longer timeout than the loader script')
   assert.equal(timers.has(60_000), true)
+  onLoad(fake)
+  assert.equal(board.getApi(), null)
+  assert.equal(timers.has(60_000), false, 'the applet deadline must not expire during the second download')
+  assert.equal(timers.has(7 * 60_000), true)
+  timers.get(100)()
+  assert.equal(deadlines, 2, 'polling must not keep extending the deadline')
+  fake.evalCommandCAS = () => '2'
   timers.get(100)()
   await loading
   assert.equal(board.getApi(), fake)
-  assert.equal(timers.has(60_000), false)
+  assert.equal(timers.has(7 * 60_000), false)
 })
 
 test('probability sync resolves existing numeric variables and tolerates reordered XML attributes', async () => {
@@ -283,6 +292,16 @@ test('missing object arguments fail before evaluation without treating variables
   const valid = board.executeCommands(['a=sin(pi/2)', 'b=Sequence(i^2,i,1,4)', 't=Text("Intersect(f,g) 角(", (0,0))',
     'd=Integral(f,x,0,1)', 'A=(0,0)', 'rings=Sequence(Circle(A,r),r,1,4)'], 'graphing')
   assert.ok(valid.results.every(r => r.status === 'ok'), JSON.stringify(valid.results))
+})
+
+test('3D paths accept both GeoGebra spellings and reject missing points before drawing', async () => {
+  const { fake } = await mount(undefined, '3d')
+  for (const point of ['P=(2,2,4)', 'Q=(1,1,1)', 'R=(0.5,0.5,0.25)']) fake.evalCommand(point)
+  const report = board.executeCommands(['path=Polyline(P,Q,R)', 'p=PolyLine(P,R)'], '3d')
+  assert.deepEqual(report.results.map(r => r.status), ['ok', 'ok'])
+  const bad = board.executeCommands(['bad=Polyline(P,missing,R)'], '3d')
+  assert.match(bad.results[0].error, /missing/)
+  assert.ok(!fake.getAllObjectNames().includes('bad'))
 })
 
 test('3D measurement arithmetic accepts existing numbers without creating sliders or replacing geometry', async () => {
@@ -352,6 +371,63 @@ test('fit uses visible geometry and canvas dimensions, never the previous viewpo
   points.B = [20, 4]
   board.fitBoard()
   assert.deepEqual(bounds, [-2, 22, -10, 14])
+})
+
+test('3D fits use the construction, including height, without sampling the previous viewport', async () => {
+  const { fake } = await mount(undefined, '3d')
+  const points = { P: [-2.6, 1.5, 4.391], O: [0, 0, 0], H: [1e12, 0, 0], U: [0, 0, NaN] }
+  fake.getAllObjectNames = () => ['f', ...Object.keys(points)]
+  fake.getObjectType = name => name === 'f' ? 'multivariablefunction' : 'point'
+  fake.getVisible = name => name !== 'H'
+  fake.getXcoord = name => points[name][0]
+  fake.getYcoord = name => points[name][1]
+  fake.getZcoord = name => points[name][2]
+  fake.showAllObjects = () => assert.fail('showAllObjects expands unbounded surfaces on every fit')
+  let box
+  fake.setCoordSystem = (...args) => { box = args }
+  board.fitBoard()
+  const first = box
+  assert.equal(box[6], false)
+  for (const [i, value] of points.P.entries()) {
+    assert.ok(box[2 * i] < Math.min(0, value) && box[2 * i + 1] > Math.max(0, value))
+    assert.ok(box[2 * i + 1] - box[2 * i] < 12)
+  }
+  for (let i = 0; i < 10; ++i) board.fitBoard()
+  assert.deepEqual(box, first)
+  points.P[2] = 30
+  board.fitBoard()
+  assert.ok(box[5] > 30)
+  fake.getAllObjectNames = () => ['f']
+  board.fitBoard()
+  assert.ok(box[4] < 0 && box[5] > 0 && box[5] < 10)
+  fake.getAllObjectNames = () => ['H', 'U']
+  box = undefined
+  board.fitBoard()
+  assert.equal(box, undefined)
+})
+
+test('unmarked 3D quadratics, planes and spheres stay near their own coordinates', async () => {
+  const { fake } = await mount(undefined, '3d')
+  let box
+  fake.getAllObjectNames = () => ['f']
+  fake.setCoordSystem = (...args) => { box = args }
+  fake.getObjectType = () => 'multivariablefunction'
+  fake.getValue = expression => {
+    const [x, y] = expression.slice(2, -1).split(',').map(Number)
+    return (x - 12) ** 2 + (y + 5) ** 2 + 20
+  }
+  board.fitBoard()
+  assert.ok(box[0] < 12 && box[1] > 12 && box[2] < -5 && box[3] > -5)
+  assert.ok(box[4] < 20 && box[5] > 20 && box[5] - box[4] < 12)
+  fake.getValue = expression => ({ x: 15, y: 20, z: 25, R: 7 })[expression[0]]
+  for (const type of ['plane', 'sphere']) {
+    fake.getObjectType = () => type
+    board.fitBoard()
+    for (const [i, center] of [15, 20, 25].entries()) {
+      const radius = type === 'sphere' ? 7 : 0
+      assert.ok(box[i * 2] < center - radius && box[i * 2 + 1] > center + radius)
+    }
+  }
 })
 
 test('repeated fits of a function and its intersections stay centered after zooming', async () => {

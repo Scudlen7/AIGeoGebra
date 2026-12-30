@@ -137,6 +137,7 @@ export async function executeWorkspaceTurn(params: {
         const boardXml = captureBoard()
         batches[batchIndex] = next.results
         params.onPatch({ report: { ...next, timeline: [{ turn, batches: [...batches] }, ...params.previousRounds], ...(boardXml ? { boardXml } : {}) } })
+        if (next.results.some(result => result.status === 'ok')) scheduleFit()
       },
     })
     if (!isCurrent()) return true
@@ -154,7 +155,6 @@ export async function executeWorkspaceTurn(params: {
       }],
       input: '',
     })
-    scheduleFit()
   } catch (reason) {
     if (!isCurrent()) return true
     if (!signal.aborted) {
