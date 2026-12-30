@@ -112,7 +112,7 @@ const mocks = {
     export const exportPng = () => ''
     export const exportSvg = () => ''
     export const fitBoard = () => {}
-    export const scheduleFit = () => {}
+    export const scheduleFit = () => { state.fits = (state.fits || 0) + 1 }
     export const unmountBoard = () => { state.boardListeners.clear() }
     export const captureBoard = () => state.xml
     export const getApi = () => ({})
@@ -261,6 +261,19 @@ test('the calculator log counts every attempt before reload and across a follow-
   second.resolve('5')
   await waitFor(() => state.saves.length === 2)
   assert.equal(count(), '4 条记录')
+})
+
+test('finishing an explanation leaves manual zoom and explicit view changes alone', async () => {
+  const state = await mount()
+  const drawing = await submit('draw a point', state)
+  drawing.onReport(report(['A=(0,0)']))
+  assert.equal(state.fits, 1)
+  drawing.resolve('done')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  const explanation = await submit('explain the point', state)
+  explanation.resolve('the origin')
+  await waitFor(() => !document.querySelector('textarea').disabled)
+  assert.equal(state.fits, 1)
 })
 
 test('a command accepted by the calculator with an undefined value does not claim completion', async () => {

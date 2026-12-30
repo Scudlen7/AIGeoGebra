@@ -29,3 +29,9 @@ test('graphing never demonstrates blocked geometry calls', () => {
   assert.doesNotMatch(prompt, /\b(Distance|Segment|Polygon|Angle|Area|Circle|Line|Ray|Midpoint|Tangent)\(/)
   assert.match(prompt, /P=\(a,f\(a\)\).*f'\(a\)/)
 })
+
+test('3D descent paths distinguish computed iterations from the minimum', () => {
+  const prompt = systemPrompt('3d', [])
+  assert.match(prompt, /梯度下降.*学习率.*梯度/)
+  assert.match(prompt, /Polyline.*极小点/)
+})

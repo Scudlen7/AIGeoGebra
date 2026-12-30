@@ -214,10 +214,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
       if (token !== mountToken) return finish(() => resolve())
       if (!window.GGBApplet) return finish(() => reject(new Error('GeoGebra 脚本已加载，但没有暴露 GGBApplet')))
       const warmTimeout = options.appName === 'cas' || options.appName === '3d' ? 60_000 : 30_000
-      timeout = window.setTimeout(() => {
+      const onTimeout = () => {
         if (token !== mountToken) return finish(() => resolve())
         finish(() => reject(new Error('画板加载超时，请检查能否访问 geogebra.org')))
-      }, document.querySelector('iframe#web3d') ? warmTimeout : 90_000)
+      }
+      let waitingForCas = false
+      timeout = window.setTimeout(onTimeout, document.querySelector('iframe#web3d') ? warmTimeout : 90_000)
       const hostWidth = host.clientWidth || 800
       const hostHeight = host.clientHeight || 640
       // GeoGebra sizes its landscape drawer once at 2/7 of the initial width.
@@ -243,6 +245,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
             if (settled) return
             if (token !== mountToken) return finish(() => resolve())
             if (options.appName === 'cas' && loaded.evalCommandCAS?.('1+1') !== '2') {
+              // A separate 10 MB engine can take six minutes on a 30 KB/s connection.
+              if (!waitingForCas) {
+                waitingForCas = true
+                window.clearTimeout(timeout)
+                timeout = window.setTimeout(onTimeout, 7 * 60_000)
+              }
               window.setTimeout(() => ready(loaded), 100)
               return
             }
@@ -271,12 +279,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): Promise<vo
   })
 }
 
-function closeDrawer() {
+function closeDrawer(maxWidth = 820) {
   window.clearTimeout(closeTimer)
   if (!['geometry', 'graphing', '3d', 'cas'].includes(activeAppName)) return
   closeTimer = window.setTimeout(() => {
     const width = slot?.parentElement?.clientWidth
-    if (!width || width >= 820) return
+    if (!width || width >= maxWidth) return
     const panel = slot?.querySelector<HTMLElement>('.toolbar')
     if (!panel) return
     const landscape = panel.closest('.landscape')
@@ -321,7 +329,12 @@ export function resizeBoard(width: number, height: number) {
 }
 
 export function resetBoard() {
-  api?.reset()
+  cancelFit()
+  // reset() clears the 3D object list but leaves the old WebGL meshes in exports.
+  if (activeAppName === '3d' && api?.newConstruction) {
+    api.newConstruction()
+    closeDrawer(1120)
+  } else api?.reset()
   api?.setErrorDialogsActive(false)
   if (activePerspective) api?.setPerspective?.(activePerspective)
   if (isProbabilityBoard()) api?.setRounding?.('5')

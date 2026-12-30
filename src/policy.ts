@@ -3,6 +3,7 @@ import type { AngleUnit, CalculatorMode } from './types'
 const threeDCommands = [
   'Segment',
   'Line',
+  'Polyline',
   'Polygon',
   'Plane',
   'Sphere',
@@ -40,7 +41,7 @@ const threeDCommands = [
 
 const threeDCommandSet = new Set(threeDCommands)
 
-function topLevelParts(value: string) {
+export function topLevelParts(value: string) {
   const parts: string[] = []
   let depth = 0
   let start = 0
@@ -83,7 +84,7 @@ function threeDProblem(command: string, known: Set<string>, isNumeric?: (label: 
   }
 
   const name = callName(command)
-  if (name && threeDCommandSet.has(name)) return null
+  if (name && (threeDCommandSet.has(name) || name === 'PolyLine')) return null
 
   const formula = command.match(/^\s*([A-Za-z]\w*)\s*=\s*([\w.()+*/^ -]+)$/)
   const labels = formula?.[2].match(/[A-Za-z]\w*/g)
@@ -117,7 +118,7 @@ function readCallArgument(expression: string, openIndex: number) {
 export function objectArguments(command: string) {
   // Leave expressions with locally bound variables to GeoGebra.
   if (/\b(?:Sequence|Zip|Curve|Surface)\s*\(/.test(command)) return []
-  const calls = /\b(Intersect|Line|Segment|Ray|Midpoint|Point|Circle|Polygon|Distance|Angle|Area|Volume|Locus|PerpendicularLine|PerpendicularPlane|PerpendicularBisector|ParallelLine|Tangent|Plane|Sphere|Prism|Pyramid|Cylinder|Cone|Cube|Tetrahedron|Vector|SetColor|SetFilling|SetPointSize)\s*\(/g
+  const calls = /\b(Intersect|Line|Segment|Ray|Midpoint|Point|Circle|Polygon|Poly[Ll]ine|Distance|Angle|Area|Volume|Locus|PerpendicularLine|PerpendicularPlane|PerpendicularBisector|ParallelLine|Tangent|Plane|Sphere|Prism|Pyramid|Cylinder|Cone|Cube|Tetrahedron|Vector|SetColor|SetFilling|SetPointSize)\s*\(/g
   const firstArgOnly = new Set(['SetColor', 'SetFilling', 'SetPointSize'])
   const labels: string[] = []
   for (const match of command.matchAll(calls)) {

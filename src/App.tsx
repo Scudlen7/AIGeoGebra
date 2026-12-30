@@ -50,6 +50,7 @@ export function App(props: {
   const [models, setModels] = createSignal<PublicModel[]>([])
   const [boardReady, setBoardReady] = createSignal(false)
   const [boardError, setBoardError] = createSignal('')
+  const [boardNotice, setBoardNotice] = createSignal('')
   const [workspaceReady, setWorkspaceReady] = createSignal(false)
   const [mode, setMode] = makePersisted<CalculatorMode, Signal<CalculatorMode>>(createSignal<CalculatorMode>('geometry'), { name: modeStorageKey })
   const [sessions, setSessions] = makePersisted<SessionMap, Signal<SessionMap>>(createSignal(emptySessions()), {
@@ -285,10 +286,13 @@ export function App(props: {
     window.clearTimeout(snapshotTimer)
     loadedMode = null
     const definition = modeDefinition(target)
-    setBoardReady(false); setBoardError(''); setKeyboard(false)
+    setBoardReady(false); setBoardError(''); setBoardNotice(''); setKeyboard(false)
     setFollowUpHint(false); setCopiedReply(null)
     if (!definition.ready || !definition.applet) { unmountBoard(); return }
     if (!host) return
+    const slow = target === 'cas' ? window.setTimeout(() => {
+      if (generation === loadGeneration) setBoardNotice('符号计算组件加载较慢，可以继续等待或重新加载。')
+    }, 30_000) : undefined
     try {
       await mountBoard(host, { ...definition.applet, coordinateSystem: target === 'geometry' ? showAxes() : undefined })
       if (generation !== loadGeneration) return
@@ -305,7 +309,7 @@ export function App(props: {
       if (target === 'geometry' && generation === loadGeneration) setCoordinateSystem(showAxes())
       initialXml = captureBoard()
       loadedOwner = owner; loadedMode = target; setBoardReady(true)
-      const canvas = host.querySelector('canvas:not([aria-hidden=true])')
+      const canvas = host.querySelector('.EuclidianPanel canvas:not([aria-hidden=true])')
       const observer = new ResizeObserver(() => scheduleFit())
       if (canvas) observer.observe(canvas)
       const stop = onBoardChange(() => {
@@ -317,6 +321,9 @@ export function App(props: {
       stopBoardChanges = () => { observer.disconnect(); stop() }
     } catch (reason) {
       if (generation === loadGeneration) setBoardError(reason instanceof Error ? reason.message : '画板加载失败')
+    } finally {
+      window.clearTimeout(slow)
+      if (generation === loadGeneration) setBoardNotice('')
     }
   }
 
@@ -348,7 +355,7 @@ export function App(props: {
   async function loadWorkspace() {
     const generation = ++loadGeneration
     const owner = ownerId()
-    setWorkspaceReady(false); setBoardError('')
+    setWorkspaceReady(false); setBoardError(''); setBoardNotice('')
     if (owner) {
       try {
         if (props.draftId) {
@@ -596,7 +603,7 @@ export function App(props: {
               onLocateBoard={(labels) => { setMobileView('board'); refreshView(); highlightObjects(labels) }}
               onFollowUp={() => { setMobileView('chat'); setFollowUpHint(true); queueMicrotask(() => { inputEl?.focus(); inputEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }) }} />
             <WorkspaceComposer activeMode={activeMode()} unit={unit()} onToggleUnit={toggleUnit} input={activeSession().input}
-              workspaceReady={workspaceReady()} boardReady={boardReady()} boardError={boardError()} running={running()}
+              workspaceReady={workspaceReady()} boardReady={boardReady()} boardError={boardError()} boardNotice={boardNotice()} running={running()}
               attaching={attaching()} draggingFiles={draggingFiles()} setDraggingFiles={setDraggingFiles}
               attachments={attachments()} error={error()} setError={setError} followUpHint={followUpHint()} setFollowUpHint={setFollowUpHint}
               loadingModels={loadingModels()} savingModel={savingModel()} models={models()} requestModel={requestModel()} canUseModel={canUseModel()}
@@ -614,7 +621,7 @@ export function App(props: {
           onPointerDown={(e) => { if (!e.isPrimary || e.button !== 0) return; const d = e.currentTarget; e.preventDefault(); dividerGrabOffset = e.clientX - d.getBoundingClientRect().left; d.setPointerCapture(e.pointerId); d.focus({ preventScroll: true }) }}
           onPointerMove={(e) => { const d = e.currentTarget; if (!d.hasPointerCapture(e.pointerId)) return; const b = d.parentElement!.getBoundingClientRect(); const w = b.width - d.offsetWidth; if (w > 0) resizeConversation((e.clientX - b.left - dividerGrabOffset) / w * 100) }}
           onKeyDown={(e) => { const map: Record<string, number> = { ArrowLeft: conversationShare() - 2, ArrowRight: conversationShare() + 2, Home: MIN_SHARE, End: MAX_SHARE }; if (e.key in map) { resizeConversation(map[e.key]); e.preventDefault() } }} />
-        <WorkspaceStage activeMode={activeMode()} visibleCount={visibleNames().size} boardReady={boardReady()} boardError={boardError()}
+        <WorkspaceStage activeMode={activeMode()} visibleCount={visibleNames().size} boardReady={boardReady()} boardError={boardError()} boardNotice={boardNotice()}
           workspaceReady={workspaceReady()} running={running()} showAxes={showAxes()} setShowAxes={setShowAxes} unit={unit()}
           onToggleUnit={toggleUnit}
           focused={focused()} onToggleFocus={toggleFocus} focusButtonRef={(el) => { focusButton = el }}

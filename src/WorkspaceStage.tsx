@@ -12,6 +12,7 @@ export function WorkspaceStage(props: {
   visibleCount: number
   boardReady: boolean
   boardError: string
+  boardNotice: string
   workspaceReady: boolean
   running: boolean
   showAxes: boolean
@@ -122,8 +123,8 @@ export function WorkspaceStage(props: {
         }} />
         <Show when={current().ready && !props.boardReady}>
           <div class="board-state">
-            <Show when={props.boardError} fallback={<BoardLoading />}>
-              <p role="alert">{props.boardError}</p>
+            <Show when={props.boardError || props.boardNotice} fallback={<BoardLoading />}>
+              <p role={props.boardError ? 'alert' : 'status'}>{props.boardError || props.boardNotice}</p>
               <button class="btn ghost" type="button" onClick={props.onRetryBoard}>重新加载</button>
               <Show when={getApi()}>
                 <button class="btn ghost" type="button" onClick={() => props.onRequestClear('recover')}>清空并重新开始</button>

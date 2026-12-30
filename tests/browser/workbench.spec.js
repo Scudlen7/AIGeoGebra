@@ -1291,6 +1291,40 @@ test('clearing just the board preserves chat and input, resetting the session cl
   await expect(transcript).not.toContainText('几何甲的问题')
 })
 
+test('a slow CAS download can finish or retry without losing a draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockServices(page)
+  await page.clock.install()
+  await page.route('**/deployggb.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.GGBApplet = class {
+      constructor(options) { this.options = options }
+      inject() {
+        this.options.appletOnLoad({
+          setErrorDialogsActive() {}, setSize() {}, getAllObjectNames() { return [] },
+          evalCommandCAS() { window.polling = true; return window.ready ? '2' : '?' }
+        })
+      }
+    }`,
+  }))
+  await page.goto('/try?mode=cas')
+  await page.waitForFunction(() => window.polling)
+  const prompt = page.getByLabel('描述你的问题')
+  await prompt.fill('精确计算 1/3+1/7')
+  await page.clock.fastForward(100_000)
+  const status = page.locator('#composer-board-status')
+  await expect(status).toContainText('继续等待')
+  await expect(page.locator('.board-state [role=alert]')).toHaveCount(0)
+  await page.getByRole('button', { name: '重新加载', exact: true }).click()
+  await expect(status).toContainText('先输入题目')
+  await page.clock.fastForward(240_000)
+  await expect(status).toContainText('继续等待')
+  await page.evaluate(() => { window.ready = true })
+  await page.clock.fastForward(1_000)
+  await expect(status).toHaveCount(0)
+  await expect(prompt).toHaveValue('精确计算 1/3+1/7')
+})
+
 test('a partially mounted calculator cannot cover the desktop retry button', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockServices(page)
