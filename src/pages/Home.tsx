@@ -146,8 +146,7 @@ function Landing() {
             </div>
           </div>
           <div class="home-note">
-            <Show when={!loggedIn()} fallback={<span>题目可编辑，进入画板后确认发送</span>}>
-              <span>无需登录，确认后发送</span>
+            <Show when={!loggedIn()}>
               <button type="button" onClick={() => launch(mode(), prompt(), true)}>登录并探索</button>
             </Show>
             <Show when={!draft() && previous()} fallback={

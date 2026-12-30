@@ -47,16 +47,17 @@ export function WorkspaceTranscript(props: {
   let highlightTimer: number
   onCleanup(() => window.clearTimeout(highlightTimer))
 
+  const showExamples = () => props.emptyConversation && !props.sessionId && !props.input.trim()
   return (
     <div class="transcript-wrap">
       <div class="transcript" ref={props.transcriptRef} onClick={copyCodeBlock} onScroll={props.onScroll}>
         <Show when={props.emptyConversation}>
           <div class="welcome">
             <h3>今天，想探索什么？</h3>
-            <p class="lede">{props.sessionId ? '在下方输入问题，继续使用当前会话。' : current().empty}</p>
+            <Show when={showExamples()}><p class="lede">{current().empty}</p></Show>
           </div>
         </Show>
-        <Show when={props.emptyConversation && !props.sessionId && !props.input.trim()}>
+        <Show when={showExamples()}>
           <div class="example-picker">
             <h3>试试示例问题</h3>
             <div class="examples">

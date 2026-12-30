@@ -60,7 +60,7 @@ function RuledSurface() {
 
 export function AuthLayout(props: {
   title: string
-  description: string
+  description?: string
   alternate?: { href: string; label: string; prompt: string }
   children: JSX.Element
 }) {
@@ -73,7 +73,7 @@ export function AuthLayout(props: {
       <main id="main-content" class="auth-card">
         <header class="auth-card-head">
           <h1 class="page-title">{props.title}</h1>
-          <p>{props.description}</p>
+          <Show when={props.description}><p>{props.description}</p></Show>
         </header>
         {props.children}
         <Show when={props.alternate}>{link =>

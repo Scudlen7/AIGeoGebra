@@ -30,7 +30,7 @@ import type { AngleUnit, CalculatorMode, CommandRound, ModeSession, SessionMap, 
 const MIN_SHARE = 30
 const MAX_SHARE = 65
 const DEFAULT_SHARE = 36
-const TOUR_STEPS = ['在下方输入中文数学题。', '在右侧或「画板」页查看结果，也可以直接操作 GeoGebra。', '从「导出」或「更多」下载讲义。会话保存到云端后即可分享。']
+const TOUR_STEPS = ['在下方输入中文数学题。', '在右侧或「画板」页查看结果，也可以直接操作 GeoGebra。', '从「导出」或「更多」下载讲义。']
 
 type ClearScope = 'board' | 'session' | 'recover'
 type ModeTurnAttachments = { owner: string; turns: Record<number, ComposerAttachment[]> }
@@ -75,10 +75,10 @@ export function App(props: {
     },
   })
   const [error, setError] = createSignal('')
-  const [syncNote, setSyncNote] = createSignal({ ok: false, text: '' })
+  const [syncErrors, setSyncErrors] = createSignal<Partial<Record<CalculatorMode, string>>>({})
+  const setSyncError = (mode: CalculatorMode, message: string) => setSyncErrors(cur => ({ ...cur, [mode]: message }))
   const [pendingModes, setPendingModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
-  const [retryModes, setRetryModes] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
-  const [syncing, setSyncing] = createSignal(false)
+  const [syncing, setSyncing] = createSignal<Partial<Record<CalculatorMode, boolean>>>({})
   const [focused, setFocused] = createSignal(false)
   const [attachments, setAttachments] = createSignal<ComposerAttachment[]>([])
   const [attaching, setAttaching] = createSignal(false)
@@ -192,7 +192,7 @@ export function App(props: {
     setRunning(false)
   }
   const persistPending = (target: CalculatorMode, savedUnnamed = false) =>
-    persistCloudSlot(ownerId(), target, cloudSlots()[target], Boolean(pendingModes()[target]), props.draftId, savedUnnamed, (text) => setSyncNote({ ok: false, text }))
+    persistCloudSlot(ownerId(), target, cloudSlots()[target], Boolean(pendingModes()[target]), props.draftId, savedUnnamed, message => setSyncError(target, message))
   const patchSession = (id: CalculatorMode, patch: Partial<ModeSession>) =>
     setSessions((cur) => { const base = normalizeSessions(cur); return { ...base, [id]: { ...base[id], ...patch } } })
   const patchWorkspace = (id: CalculatorMode, patch: Partial<ModeSession>) => {
@@ -236,17 +236,17 @@ export function App(props: {
     const slot = cloudSlots()[target]
     return syncCloudSlot({
       target, leaving, owner, slot, revision: revisions.get(target) ?? 0, generation: cloudGeneration,
-      draftId: props.draftId, isLoadedBoard: target === loadedMode, isRunning: running(), isActiveMode: target === activeMode(),
+      draftId: props.draftId, isLoadedBoard: target === loadedMode, isRunning: running(),
       revisions, saving, titledSessions, ownerId, cloudGeneration: () => cloudGeneration,
-      onSyncing: setSyncing,
+      onSyncing: busy => setSyncing(cur => ({ ...cur, [target]: busy })),
       onSaved: (saved, unchanged) => {
         if (!slot.id && saved.id && !leaving) rememberBoard(owner, saved.id)
         setCloudSlots((slots) => ({ ...slots, [target]: { ...slots[target], ...saved } }))
         setPendingModes((cur) => ({ ...cur, [target]: !unchanged }))
+        setSyncError(target, '')
         persistPending(target, !slot.id)
       },
-      onSyncNote: setSyncNote,
-      onRetryFlag: (value) => setRetryModes((cur) => ({ ...cur, [target]: value })),
+      onSyncError: message => setSyncError(target, message),
       onScheduleAgain: () => scheduleSync(target),
       onSessionSaved: props.onSessionSaved,
       onAutoTitle: (sessionId, name, prompt, reply) => void runAutoTitle(owner, target, sessionId, name, prompt, reply, {
@@ -263,9 +263,8 @@ export function App(props: {
     if (slot.id) rememberBoard(ownerId(), slot.id)
     cloudLoaded.add(slot.mode)
     if (!pending) return
-    setRetryModes((cur) => ({ ...cur, [slot.mode]: true }))
     setPendingModes((cur) => ({ ...cur, [slot.mode]: true }))
-    if (slot.mode === activeMode()) setSyncNote({ ok: false, text: '已恢复本机待同步副本，请重试同步' })
+    setSyncError(slot.mode, '已恢复本机待同步副本，请重试同步')
   }
 
   async function loadCloudMode(target: CalculatorMode) {
@@ -336,7 +335,7 @@ export function App(props: {
     stopBoardChanges?.(); window.clearTimeout(snapshotTimer); window.clearTimeout(syncTimer)
     loadedMode = null; unmountBoard(); setBoardReady(false)
     turnGeneration += 1; controller?.abort(); stopLiveTurn()
-    setError(''); setSyncNote({ ok: false, text: '' }); followMessages = true
+    setError(''); followMessages = true
     setAttachments([]); setDraggingFiles(false); setMode(next); props.onTrialModeChange?.(next); setWorkspaceReady(false)
     if (loggedIn()) {
       try { await loadCloudMode(next) } catch (reason) {
@@ -479,7 +478,7 @@ export function App(props: {
         setAttachments([])
       },
       onPatch: (patch) => patchWorkspace(id, patch),
-      onResetLive: () => { setDraft(''); setLiveReasoning(''); setElapsedMs(0); setError(''); setSyncNote({ ok: false, text: '' }); setFollowUpHint(false); setRunning(true) },
+      onResetLive: () => { setDraft(''); setLiveReasoning(''); setElapsedMs(0); setError(''); setFollowUpHint(false); setRunning(true) },
       onDraft: (t) => renderDraft(t), onReasoning: (r) => renderReasoning(r),
       onActivity: setLiveActivity, onThinkingOpen: setLiveThinkingOpen, onElapsed: setElapsedMs, onError: setError,
       onFinishTurn: () => { stopLiveTurn(); captureWorkspace(); void syncCloud(id) },
@@ -551,8 +550,8 @@ export function App(props: {
       cloudGeneration += 1; loadGeneration += 1; turnGeneration += 1
       controller?.abort(); stopLiveTurn(); setTurnAttachments({}); setAttachments([]); setDraggingFiles(false); setPreview(null)
       window.clearTimeout(snapshotTimer); window.clearTimeout(syncTimer); stopBoardChanges?.(); loadedMode = null; unmountBoard()
-      cloudLoaded.clear(); revisions.clear(); saving.clear(); setCloudSlots(emptyCloudMap()); setPendingModes({}); setRetryModes({}); setSyncing(false)
-      followMessages = true; setError(''); setBoardReady(false); setSyncNote({ ok: false, text: '' })
+      cloudLoaded.clear(); revisions.clear(); saving.clear(); setCloudSlots(emptyCloudMap()); setPendingModes({}); setSyncErrors({}); setSyncing({})
+      followMessages = true; setError(''); setBoardReady(false)
       void loadModels(); void loadWorkspace()
     })
     const backup = () => captureWorkspace()
@@ -578,8 +577,8 @@ export function App(props: {
         onRename={(v) => void renameWorkspaceSession(v, shownName(), activeSession().id, renamedSessions, (name) => {
           const m = activeMode(); setCloudSlots((s) => ({ ...s, [m]: { ...s[m], name } })); persistPending(m)
         }, () => setEditingName(false))}
-        syncNote={syncNote()} showRetrySync={Boolean(loggedIn() && pendingModes()[activeMode()] && retryModes()[activeMode()])}
-        syncing={syncing()} running={running()} boardReady={boardReady()} workspaceReady={workspaceReady()}
+        syncError={syncErrors()[activeMode()]} showRetrySync={Boolean(pendingModes()[activeMode()] && (activeSession().id || activeSession().messages.length))}
+        syncing={Boolean(syncing()[activeMode()])} running={running()} boardReady={boardReady()} workspaceReady={workspaceReady()}
         hasModeChange={Boolean(props.onModeChange)} onRetrySync={() => { captureWorkspace(); void syncCloud() }}
         exports={exportOptions()} onExport={saveFile} onShare={() => setSharing(true)} onSwitchMode={(m) => void switchMode(m)} />
       <nav class="mobile-work-tabs" aria-label="工作区视图">
@@ -640,7 +639,6 @@ export function App(props: {
       <Show when={sharing() && activeSession().id}>{(id) => <Share id={id()} close={() => setSharing(false)} />}</Show>
       <AttachmentPreviewModal state={preview()} onClose={() => setPreview(null)} />
       {confirmation.dialog}
-      <footer class="workspace-footer"><span>{loggedIn() ? (activeSession().id ? '登录会话 · 自动保存到云端' : '本机草稿 · 发送消息后保存到云端') : '访客模式 · 会话保存在本机'}</span></footer>
     </div>
   )
 }

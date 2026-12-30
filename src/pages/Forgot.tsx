@@ -62,7 +62,7 @@ export function Forgot() {
   }
 
   return (
-    <AuthLayout title="找回密码" description="通过邮箱验证码重设登录密码。" alternate={step() === 3 ? undefined : { href: loginLink(), label: '登录', prompt: '想起密码了？' }}>
+    <AuthLayout title="找回密码" alternate={step() === 3 ? undefined : { href: loginLink(), label: '登录', prompt: '想起密码了？' }}>
       <ol class="steps" aria-label="找回密码进度">
         <li aria-current={step() === 1 ? 'step' : undefined}>填写邮箱</li>
         <li aria-current={step() === 2 ? 'step' : undefined}>设置新密码</li>
